@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright'
 import type { Page } from '@playwright/test'
 import { test, expect } from './fixtures/electron-app'
 import { acionarNoMenuDaLinha } from './fixtures/acoes-de-linha'
+import { ativarCaixaNaSemente } from './fixtures/caixa'
 import { levarFaturasAoFimDoCiclo } from './fixtures/ciclo-de-vida'
 import { registrarPagamentoParcialNaSemente } from './fixtures/pagamento-parcial'
 import { semear } from './fixtures/seed'
@@ -11,6 +12,7 @@ import { semear } from './fixtures/seed'
 // sao registradas no stdout para triagem sem bloquear o pipeline.
 const PAGINAS = [
   { link: 'Visão mensal', heading: 'Visão mensal' },
+  { link: 'Caixa', heading: 'Caixa' },
   { link: 'Faturas', heading: 'Faturas' },
   { link: 'Saídas', heading: 'Saídas' },
   { link: 'Busca', heading: 'Busca' },
@@ -218,5 +220,43 @@ test.describe('Acessibilidade (axe-core) — pagamento parcial', () => {
     await expect(page.getByText(/já\spagos/)).toBeVisible()
 
     await varrer(page, 'Visão mensal (pagamento parcial)')
+  })
+})
+
+test.describe('Acessibilidade (axe-core) — Caixa ativo', () => {
+  test('Caixa com hero, agendados e extrato: sem violações serious ou critical', async ({
+    app
+  }) => {
+    const { page } = await semear(app)
+    await ativarCaixaNaSemente(page)
+
+    await page.getByRole('link', { name: 'Caixa' }).click()
+    await expect(page.getByRole('region', { name: 'Saldo hoje' })).toBeVisible()
+
+    await varrer(page, 'Caixa (ativo)')
+  })
+
+  test('modal de nova movimentação do Caixa', async ({ app }) => {
+    const { page } = await semear(app)
+    await ativarCaixaNaSemente(page)
+
+    await page.getByRole('link', { name: 'Caixa' }).click()
+    await page.getByRole('button', { name: 'Nova movimentação' }).click()
+    await expect(page.getByRole('dialog', { name: 'Nova movimentação' })).toBeVisible()
+
+    await varrer(page, 'NovaMovimentacaoModal')
+  })
+
+  test('modal de conciliação de saldo do Caixa', async ({ app }) => {
+    const { page } = await semear(app)
+    await ativarCaixaNaSemente(page)
+
+    await page.getByRole('link', { name: 'Caixa' }).click()
+    await page.getByRole('button', { name: 'Conciliar saldo' }).click()
+    const dialogo = page.getByRole('dialog', { name: 'Conciliar saldo' })
+    await expect(dialogo).toBeVisible()
+    await dialogo.getByLabel(/Saldo atual no banco/).fill('1200,00')
+
+    await varrer(page, 'ConciliarSaldoModal')
   })
 })

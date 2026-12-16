@@ -24,6 +24,7 @@ import { expect, type Page } from '@playwright/test'
 
 export type Rota =
   | 'Visão mensal'
+  | 'Caixa'
   | 'Faturas'
   | 'Saídas'
   | 'Busca'

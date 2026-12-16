@@ -56,10 +56,11 @@ function titulosDasPaginas(): string[] {
  * Sidebar não é exportada.
  */
 describe('títulos de rota', () => {
-  it('cobre as dez rotas de tela', () => {
+  it('cobre as onze rotas de tela', () => {
     expect(Object.keys(titulosDoRouter()).sort()).toEqual([
       'ajustes',
       'busca',
+      'caixa',
       'cartoes',
       'categorias',
       'faturas',
@@ -79,7 +80,7 @@ describe('títulos de rota', () => {
     const daRota = Object.values(titulosDoRouter())
     const daPagina = titulosDasPaginas()
 
-    expect(daPagina.length).toBeGreaterThanOrEqual(10)
+    expect(daPagina.length).toBeGreaterThanOrEqual(11)
     for (const titulo of daPagina) {
       expect(daRota).toContain(titulo)
     }

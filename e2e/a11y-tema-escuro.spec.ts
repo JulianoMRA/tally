@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import type { Page } from '@playwright/test'
 import { test, expect } from './fixtures/electron-app'
+import { ativarCaixaNaSemente } from './fixtures/caixa'
 import { levarFaturasAoFimDoCiclo } from './fixtures/ciclo-de-vida'
 import { registrarPagamentoParcialNaSemente } from './fixtures/pagamento-parcial'
 import { semear } from './fixtures/seed'
@@ -25,6 +26,7 @@ test.use({ tema: 'escuro' })
 
 const PAGINAS = [
   { link: 'Visão mensal', heading: 'Visão mensal' },
+  { link: 'Caixa', heading: 'Caixa' },
   { link: 'Faturas', heading: 'Faturas' },
   { link: 'Saídas', heading: 'Saídas' },
   { link: 'Busca', heading: 'Busca' },
@@ -131,5 +133,19 @@ test.describe('Acessibilidade no escuro — pagamento parcial', () => {
     await expect(page.getByText(/já\spagos/)).toBeVisible()
 
     await varrer(page, 'Visão mensal (escuro, pagamento parcial)')
+  })
+})
+
+test.describe('Acessibilidade no escuro — Caixa ativo', () => {
+  test('Caixa com hero, agendados e extrato: sem violações serious ou critical', async ({
+    app
+  }) => {
+    const { page } = await semear(app)
+    await ativarCaixaNaSemente(page)
+
+    await page.getByRole('link', { name: 'Caixa' }).click()
+    await expect(page.getByRole('region', { name: 'Saldo hoje' })).toBeVisible()
+
+    await varrer(page, 'Caixa (escuro, ativo)')
   })
 })

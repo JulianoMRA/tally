@@ -94,6 +94,7 @@ const PARES: ReadonlyArray<readonly [string, string, number, string]> = [
   ['--on-brand', '--brand', 4.5, 'rótulo do botão primário e do item ativo'],
   ['--on-forest', '--forest', 4.5, 'número do hero'],
   ['--on-forest-2', '--forest', 4.5, 'apoio do hero'],
+  ['--fatia-faturas', '--forest', 4.5, 'valor negativo em destaque no hero'],
   ['--income', '--income-bg', 4.5, 'badge de entrada'],
   ['--paid', '--income-bg', 4.5, 'badge "Paga"'],
   ['--pending', '--pending-bg', 4.5, 'badge "Aberta"'],

@@ -390,6 +390,25 @@ não é sobre dado real.
 > a evolução do saldo dia a dia e o cruzamento com o orçamento) e um botão para
 > converter uma hipótese em despesa real.
 
+### 4.14 Caixa (RF-CAI)
+
+Livro-razão opcional do **saldo real acumulado em conta bancária** (`RN-11`), complementar ao balanço mensal por competência (`RN-08`). Vive na rota `/caixa`, acessível pelo item **Caixa** da sidebar (grupo Finanças, logo abaixo de Visão mensal, sem badge).
+
+- **RF-CAI-01** — **Ativação sob demanda com saldo inicial.** Antes da ativação (`caixa_config` ausente), `/caixa` exibe uma explicação objetiva e um formulário direto pedindo o **Saldo atual da conta (R$)** (aceitando zero e negativo, sem afrouxar o `parseCentavos` de despesas e rendas) junto da data de início informativa (`Hoje, DD/MM/AAAA`). Eventos já pagos ou recebidos antes da ativação permanecem intactos e não entram na soma. Ao confirmar em **"Ativar Caixa"**, a tela recarrega no lugar exibindo o hero e o extrato do mês corrente.
+- **RF-CAI-02** — **Hero de Saldo hoje e projeção do mês corrente.** Segue a gramática visual do `SaldoHero` (`--forest` / `--on-forest`, `tnum`, negativo em destaque) e representa sempre o estado **de hoje** — não muda ao navegar por outros meses no extrato. Mostra:
+  - **Saldo hoje** (`saldo inicial + movimentações com data <= hoje`), com nota explicando que considera apenas movimentações até hoje.
+  - **Faixa condicional de agendados**: exibida apenas quando há movimentações com `data > hoje`, informando o valor agendado líquido (com contagem) e o saldo **"Após agendados"**.
+  - **Composição da projeção do mês corrente** em três fatias: **Ainda vai entrar** (`N recebimentos esperados`), **Ainda falta pagar** (`N faturas · M fora do cartão` em Pix/Débito pendentes) e **Previsto ao fim do mês** (mencionando quando já inclui agendados do mês e destacando negativo quando `< 0`).
+  - As ações da tela no `PageHead` são **"Conciliar saldo"** (secundária) e **"Nova movimentação"** (primária).
+- **RF-CAI-03** — **Extrato mensal com saldo corrido.** Painel **Extrato** com `SeletorMes` (abre no mês corrente), filtro segmentado **`Todas` | `Entradas` | `Saídas` | `Ajustes`** com contagem do mês, faixa de resumo de quatro números (**Saldo anterior**, **Entradas**, **Saídas** e **Saldo ao fim do mês**) e tabela compacta com **Data**, **Descrição**, **Origem** (`Badge` semântico: `Recebimento`, `Fatura`, `Parcial`, `Pix`/`Débito`, `Manual`, `Ajuste`), **Valor**, **Saldo** (corrido linha a linha) e **Ações**.
+  - Linhas futuras (`data > hoje`) exibem o badge **"Agendado"**.
+  - No mês de ativação, exibe a linha informativa fixa **"Saldo inicial"** na data `data_inicio`, sem ação de exclusão.
+  - **Automáticas** oferecem apenas o atalho **"Ver origem"** (`/faturas?cartaoId=&faturaId=`, `/rendas` ou `/saidas`) e nunca oferecem exclusão pelo extrato.
+  - **Manuais (`Manual` e `Ajuste`)** oferecem **"Excluir"** exclusivamente no menu overflow (`RowActions`), com confirmação explícita (`ConfirmDialog`) repetindo descrição, valor e data.
+  - Dois estados vazios distintos: mês sem movimentações (`Nenhuma movimentação em <mês>.`) e filtro sem resultados (`Nenhuma movimentação para este filtro.`, com botão **"Limpar filtro"**).
+- **RF-CAI-04** — **Movimentação manual neutra.** Diálogo **"Nova movimentação"** (`fecharNoOverlay={false}`) com escolha **Saída | Entrada**, descrição obrigatória (até 120 caracteres), valor positivo (`> 0`, via `parseCentavos`) e data (padrão hoje; aceita data futura, entrando como agendada). Cobre saques, depósitos em espécie e reservas sem contaminar despesas por categoria nem rendas.
+- **RF-CAI-05** — **Conciliação de saldo.** Diálogo **"Conciliar saldo"** destacando o **Saldo hoje no Tally**, pedindo o **Saldo atual no banco (R$)** (aceita zero e negativo) e **Observação** opcional (até 120 caracteres). Exibe prévia ao vivo da diferença calculada pela mesma função do domínio (`calcularConciliacao`) — ajuste de entrada, ajuste de saída ou aviso de que o saldo já está conciliado, desabilitando a confirmação quando a diferença é zero.
+
 ### RF-TEMA — Tema claro e escuro
 
 - **RF-TEMA-01** — **Dois temas.** **Claro** (o Cream de sempre, padrão) e
@@ -709,6 +728,7 @@ Fluxos críticos cobertos:
 - Cadastrar gasto fora de cartão (Pix/Débito/Dinheiro)
 - Cadastrar e marcar recebimento de renda (recorrente + avulso)
 - Visão mensal consolidada
+- Caixa: ativação com saldo inicial, integração com Pix/fatura/pagamento parcial, saldo corrido no extrato, movimentação manual, conciliação, exclusão manual, atalho "Ver origem", estorno ao reabrir fatura e lançamento agendado (RF-CAI-01..05, RN-11)
 - Navegação entre meses com projeção (RF-VIS-04)
 - Relatórios e gráficos (RF-VIS-05, RF-VIS-06)
 
