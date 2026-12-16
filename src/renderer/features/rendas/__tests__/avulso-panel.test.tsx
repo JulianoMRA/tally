@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { describe, it, expect, vi, afterEach } from 'vitest'
-import { render, screen, cleanup } from '@testing-library/react'
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
+import { render, screen, cleanup, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { RecebimentoComContexto } from '@shared/ipc/recebimento'
 import { AvulsoPanel } from '../AvulsoPanel'
@@ -112,6 +112,96 @@ describe('AvulsoPanel', () => {
       await user.click(screen.getByRole('button', { name: 'Salvar' }))
 
       expect(onConfirmar.mock.calls[0][0].dataRecebida).toBeUndefined()
+    })
+  })
+
+  describe('integração com o Caixa (R6)', () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'] })
+      vi.setSystemTime(new Date(2026, 8, 29, 12))
+    })
+
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    it('sem Caixa ativo, não exibe checkbox "Movimentar o caixa"', () => {
+      render(<AvulsoPanel onConfirmar={vi.fn()} onCancelar={vi.fn()} />)
+
+      expect(screen.queryByLabelText('Movimentar o caixa')).toBeNull()
+    })
+
+    it('com Caixa ativo, exibe checkbox marcado só enquanto "Já recebi" estiver ativo', async () => {
+      const user = userEvent.setup({ delay: null })
+      render(
+        <AvulsoPanel caixaDataInicio="2026-09-10" onConfirmar={vi.fn()} onCancelar={vi.fn()} />
+      )
+
+      const checkbox = screen.getByLabelText('Movimentar o caixa') as HTMLInputElement
+      expect(checkbox.checked).toBe(true)
+
+      await user.click(screen.getByLabelText('Já recebi'))
+      expect(screen.queryByLabelText('Movimentar o caixa')).toBeNull()
+    })
+
+    it('desmarcar "Movimentar o caixa" envia movimentarCaixa: false', async () => {
+      const user = userEvent.setup({ delay: null })
+      const onConfirmar = vi.fn().mockResolvedValue(undefined)
+      render(
+        <AvulsoPanel caixaDataInicio="2026-09-10" onConfirmar={onConfirmar} onCancelar={vi.fn()} />
+      )
+
+      await user.type(screen.getByLabelText('Descrição'), 'Freela')
+      await user.type(screen.getByLabelText('Valor (R$)'), '200,00')
+      await user.click(screen.getByLabelText('Movimentar o caixa'))
+      await user.click(screen.getByRole('button', { name: 'Registrar' }))
+
+      expect(onConfirmar).toHaveBeenCalledWith(
+        expect.objectContaining({
+          descricao: 'Freela',
+          valorCentavos: 20_000,
+          movimentarCaixa: false
+        })
+      )
+    })
+
+    it('data recebida anterior à ativação desmarca automaticamente com nota, ainda marcável à mão', async () => {
+      const user = userEvent.setup({ delay: null })
+      const onConfirmar = vi.fn().mockResolvedValue(undefined)
+      render(
+        <AvulsoPanel caixaDataInicio="2026-09-10" onConfirmar={onConfirmar} onCancelar={vi.fn()} />
+      )
+
+      fireEvent.change(screen.getByLabelText('Data recebida'), {
+        target: { value: '2026-09-05' }
+      })
+
+      const checkbox = screen.getByLabelText('Movimentar o caixa') as HTMLInputElement
+      expect(checkbox.checked).toBe(false)
+      expect(screen.getByText('Data anterior à ativação do Caixa (10/09/2026)')).toBeTruthy()
+
+      await user.click(checkbox)
+      expect(checkbox.checked).toBe(true)
+      await user.type(screen.getByLabelText('Descrição'), 'Retroativo')
+      await user.type(screen.getByLabelText('Valor (R$)'), '100,00')
+      await user.click(screen.getByRole('button', { name: 'Registrar' }))
+
+      expect(onConfirmar).toHaveBeenCalledWith(expect.objectContaining({ movimentarCaixa: true }))
+    })
+
+    it('no modo edição de entrada anterior à ativação, abre desmarcado com a nota', () => {
+      render(
+        <AvulsoPanel
+          inicial={EXISTENTE}
+          caixaDataInicio="2026-09-01"
+          onConfirmar={vi.fn()}
+          onCancelar={vi.fn()}
+        />
+      )
+
+      const checkbox = screen.getByLabelText('Movimentar o caixa') as HTMLInputElement
+      expect(checkbox.checked).toBe(false)
+      expect(screen.getByText('Data anterior à ativação do Caixa (01/09/2026)')).toBeTruthy()
     })
   })
 })

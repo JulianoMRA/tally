@@ -651,3 +651,15 @@ tr:focus-within > .colAcoes {
   color: var(--ink-2);
   cursor: pointer;
 }
+
+.caixaOpcao {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.caixaNota {
+  margin: 0;
+  font-size: var(--text-2);
+  color: var(--ink-3);
+}

@@ -117,4 +117,56 @@ describe('PagarFaturaModal', () => {
       expect(texto).not.toMatch(/já pagos/)
     })
   })
+
+  describe('integração com o Caixa (R7)', () => {
+    it('sem Caixa ativo, não exibe checkbox "Movimentar o caixa"', () => {
+      renderizar()
+
+      expect(screen.queryByLabelText('Movimentar o caixa')).toBeNull()
+    })
+
+    it('com Caixa ativo e restante > 0, exibe checkbox marcado por padrão e repassa escolha', async () => {
+      const onConfirmar = renderizar({ caixaDataInicio: '2026-09-10' })
+      const usuario = userEvent.setup({ delay: null })
+
+      const checkbox = screen.getByLabelText('Movimentar o caixa') as HTMLInputElement
+      expect(checkbox.checked).toBe(true)
+
+      await usuario.click(checkbox)
+      await usuario.click(screen.getByRole('button', { name: 'Confirmar pagamento' }))
+
+      expect(onConfirmar).toHaveBeenCalledWith('2026-09-29', false)
+    })
+
+    it('data anterior à ativação do Caixa desmarca automaticamente com nota, ainda marcável à mão', async () => {
+      const onConfirmar = renderizar({ caixaDataInicio: '2026-09-10' })
+      const usuario = userEvent.setup({ delay: null })
+
+      fireEvent.change(dataDoPagamento(), { target: { value: '2026-09-05' } })
+
+      const checkbox = screen.getByLabelText('Movimentar o caixa') as HTMLInputElement
+      expect(checkbox.checked).toBe(false)
+      expect(screen.getByText('Data anterior à ativação do Caixa (10/09/2026)')).toBeTruthy()
+
+      await usuario.click(checkbox)
+      await usuario.click(screen.getByRole('button', { name: 'Confirmar pagamento' }))
+
+      expect(onConfirmar).toHaveBeenCalledWith('2026-09-05', true)
+    })
+
+    it('quando restanteCentavos === 0, oculta o checkbox mesmo com Caixa ativo', async () => {
+      const onConfirmar = renderizar({
+        caixaDataInicio: '2026-09-10',
+        totalCentavos: 80_000,
+        pagoParcialCentavos: 80_000,
+        restanteCentavos: 0
+      })
+      const usuario = userEvent.setup({ delay: null })
+
+      expect(screen.queryByLabelText('Movimentar o caixa')).toBeNull()
+      await usuario.click(screen.getByRole('button', { name: 'Confirmar pagamento' }))
+
+      expect(onConfirmar).toHaveBeenCalledWith('2026-09-29')
+    })
+  })
 })

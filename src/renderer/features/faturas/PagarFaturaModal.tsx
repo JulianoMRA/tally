@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { hojeIsoLocal } from '@shared/datas-locais'
 import { dataIsoSchema } from '@shared/ipc/date-schema'
 import { Button, Field, Input, Modal } from '../../components/ui'
+import { useMovimentarCaixa } from '../../hooks/use-caixa-ativo'
 import { formatBRL } from '../../lib/format-brl'
 import { formatarMesReferencia } from '../../lib/formatar-data'
 import styles from './faturas.module.css'
@@ -16,7 +17,9 @@ type Props = {
   loading: boolean
   /** Erro do último pagamento: fica no diálogo, que só fecha quando der certo. */
   erro: string | null
-  onConfirmar: (dataPagamento: string) => void
+  /** Data de ativação do Caixa (YYYY-MM-DD); ausente/nulo quando o Caixa está inativo. */
+  caixaDataInicio?: string | null
+  onConfirmar: (dataPagamento: string, movimentarCaixa?: boolean) => void
   onCancelar: () => void
 }
 
@@ -41,11 +44,15 @@ export function PagarFaturaModal({
   restanteCentavos,
   loading,
   erro,
+  caixaDataInicio,
   onConfirmar,
   onCancelar
 }: Props) {
   const [dataPagamento, setDataPagamento] = useState(hojeIsoLocal)
   const dataValida = dataIsoSchema.safeParse(dataPagamento).success
+  // Quando o restante é zero (coberta por parciais), nada sai do Caixa (R7).
+  const mostrarCaixa = Boolean(caixaDataInicio) && restanteCentavos > 0
+  const caixa = useMovimentarCaixa(mostrarCaixa ? caixaDataInicio : null, dataPagamento)
 
   return (
     <Modal
@@ -71,7 +78,11 @@ export function PagarFaturaModal({
           <Button
             variant="primary"
             size="sm"
-            onClick={() => onConfirmar(dataPagamento)}
+            onClick={() =>
+              mostrarCaixa
+                ? onConfirmar(dataPagamento, caixa.movimentarCaixa)
+                : onConfirmar(dataPagamento)
+            }
             disabled={loading || !dataValida}
           >
             {loading ? 'Pagando…' : 'Confirmar pagamento'}
@@ -90,6 +101,20 @@ export function PagarFaturaModal({
           error={!dataValida}
         />
       </Field>
+
+      {mostrarCaixa && (
+        <div className={styles.caixaOpcao}>
+          <label className={styles.checkboxLabel}>
+            <input
+              type="checkbox"
+              checked={caixa.movimentarCaixa}
+              onChange={(e) => caixa.setMovimentarCaixa(e.target.checked)}
+            />
+            Movimentar o caixa
+          </label>
+          {caixa.notaAnterior && <p className={styles.caixaNota}>{caixa.notaAnterior}</p>}
+        </div>
+      )}
 
       {erro && <p className={styles.erroAcao}>{erro}</p>}
     </Modal>

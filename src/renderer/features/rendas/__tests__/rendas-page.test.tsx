@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
-import { render, screen, cleanup } from '@testing-library/react'
+import { render, screen, cleanup, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import type { RecebimentoComContexto } from '@shared/ipc/recebimento'
 import { ToastProvider } from '../../../components/ui'
 import RendasPage from '../RendasPage'
@@ -79,5 +80,50 @@ describe('RendasPage — status do recebimento', () => {
     expect(await screen.findByText('na conta em 06/08')).toBeTruthy()
     // A data esperada não aparece mais numa coluna própria.
     expect(screen.queryByText(/esperada/)).toBeNull()
+  })
+
+  it('com Caixa ativo, repassa movimentarCaixa ao marcar recebido', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2026, 7, 15, 12))
+    try {
+      const api = instalarApiMock([recebimento()])
+      Object.assign(api, {
+        caixa: {
+          obterResumo: vi.fn().mockResolvedValue({
+            ativo: true,
+            config: {
+              id: 1,
+              saldoInicialCentavos: 50_000,
+              dataInicio: '2026-08-01',
+              createdAt: '',
+              updatedAt: ''
+            }
+          })
+        }
+      })
+      api.recebimento.marcarRecebido.mockResolvedValue(
+        recebimento({ status: 'Recebido', dataRecebida: '2026-08-15' })
+      )
+
+      render(
+        <ToastProvider>
+          <RendasPage />
+        </ToastProvider>
+      )
+      const user = userEvent.setup({ delay: null })
+
+      await user.click(await screen.findByRole('button', { name: 'Marcar recebido' }))
+      const dialogo = screen.getByRole('dialog', { name: 'Marcar recebimento' })
+      await user.click(within(dialogo).getByLabelText('Movimentar o caixa'))
+      await user.click(within(dialogo).getByRole('button', { name: 'Marcar recebido' }))
+
+      expect(api.recebimento.marcarRecebido).toHaveBeenCalledWith({
+        recebimentoId: 1,
+        dataRecebida: '2026-08-15',
+        movimentarCaixa: false
+      })
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

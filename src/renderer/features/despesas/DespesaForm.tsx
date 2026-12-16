@@ -1,5 +1,6 @@
-import { createContext, useContext, useState } from 'react'
+import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import { z } from 'zod'
+import { hojeIsoLocal } from '@shared/datas-locais'
 import {
   useForm,
   type FieldErrors,
@@ -42,6 +43,7 @@ import {
 } from './parcela-valor'
 import { PreviaDestino } from './PreviaDestino'
 import { EditorNotaETags } from '../saidas/EditorNotaETags'
+import { formatarDataIso } from '../../lib/formatar-data'
 import { pluralizar } from '../../lib/pluralizar'
 import styles from './despesas.module.css'
 import { parseCentavos, valorReaisSchema } from '../../lib/dinheiro'
@@ -111,6 +113,8 @@ type Props = {
   cartoes: Cartao[]
   categorias: Categoria[]
   preenchimento?: PreenchimentoDespesa
+  /** Quando true, exibe as dicas curtas de impacto no Caixa nas despesas fora de cartão. */
+  caixaAtivo?: boolean
   // O segundo argumento carrega a nota e as tags digitadas no bloco colapsado,
   // que o DespesaForm injeta: os subformularios nao as conhecem.
   onSalvarUnica: (input: DespesaUnicaCreditoInput, meta: NotaETags) => Promise<void>
@@ -331,11 +335,13 @@ function FormUnicaCredito({
 function FormUnicaForaCartao({
   categorias,
   formaPagamento,
+  caixaAtivo = false,
   onSalvar,
   defaultValues
 }: {
   categorias: Categoria[]
   formaPagamento: 'Pix' | 'Debito' | 'Dinheiro'
+  caixaAtivo?: boolean
   onSalvar: SemMeta<Props['onSalvarUnicaForaCartao']>
   defaultValues?: Partial<UnicaForaCartaoValues>
 }) {
@@ -343,6 +349,7 @@ function FormUnicaForaCartao({
     register,
     handleSubmit,
     reset,
+    watch,
     formState: { errors, isSubmitting }
   } = useForm<UnicaForaCartaoValues>({
     resolver: zodResolver(unicaForaCartaoSchema),
@@ -356,16 +363,42 @@ function FormUnicaForaCartao({
     }
   })
 
+  const dataCompra = watch('dataCompra') ?? ''
+  const dataCompraValida = /^\d{4}-\d{2}-\d{2}$/.test(dataCompra)
+  const dataFutura = dataCompraValida && dataCompra > hojeIsoLocal()
+  const [jaPago, setJaPago] = useState(() => !dataFutura)
+  const dataFuturaPrevRef = useRef(dataFutura)
+
+  useEffect(() => {
+    if (dataFuturaPrevRef.current !== dataFutura) {
+      dataFuturaPrevRef.current = dataFutura
+      setJaPago(!dataFutura)
+    }
+  }, [dataFutura])
+
   async function onSubmit(values: UnicaForaCartaoValues) {
     await onSalvar({
       descricao: values.descricao,
       categoriaId: Number(values.categoriaId),
       formaPagamento,
       valorCentavos: parseCentavos(values.valorReais),
-      dataCompra: values.dataCompra
+      dataCompra: values.dataCompra,
+      jaPago
     })
     reset()
+    dataFuturaPrevRef.current = false
+    setJaPago(true)
   }
+
+  const dicaCaixa = !caixaAtivo
+    ? null
+    : formaPagamento === 'Dinheiro'
+      ? 'Dinheiro não movimenta o Caixa'
+      : jaPago
+        ? dataCompraValida
+          ? `Desconta do Caixa em ${formatarDataIso(dataCompra)}`
+          : 'Desconta do Caixa na data da compra'
+        : null
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} className={styles.formInner}>
@@ -393,6 +426,14 @@ function FormUnicaForaCartao({
         </Field>
       </div>
 
+      <div className={styles.caixaOpcao}>
+        <label className={styles.checkboxLabel}>
+          <input type="checkbox" checked={jaPago} onChange={(e) => setJaPago(e.target.checked)} />
+          Já pago
+        </label>
+        {dicaCaixa && <p className={styles.caixaNota}>{dicaCaixa}</p>}
+      </div>
+
       <BlocoNotaETags />
 
       <div className={styles.formActions}>
@@ -407,6 +448,7 @@ function FormUnicaForaCartao({
 function FormUnica({
   cartoes,
   categorias,
+  caixaAtivo,
   onSalvarCredito,
   onSalvarForaCartao,
   formaInicial = 'Credito',
@@ -415,6 +457,7 @@ function FormUnica({
 }: {
   cartoes: Cartao[]
   categorias: Categoria[]
+  caixaAtivo?: boolean
   onSalvarCredito: SemMeta<Props['onSalvarUnica']>
   onSalvarForaCartao: SemMeta<Props['onSalvarUnicaForaCartao']>
   formaInicial?: FormaPagamento
@@ -454,6 +497,7 @@ function FormUnica({
         <FormUnicaForaCartao
           categorias={categorias}
           formaPagamento={forma}
+          caixaAtivo={caixaAtivo}
           onSalvar={onSalvarForaCartao}
           defaultValues={defaultsForaCartao}
         />
@@ -902,6 +946,7 @@ export function DespesaForm({
   cartoes,
   categorias,
   preenchimento,
+  caixaAtivo,
   onSalvarUnica,
   onSalvarUnicaForaCartao,
   onSalvarParcelada,
@@ -952,6 +997,7 @@ export function DespesaForm({
           <FormUnica
             cartoes={cartoes}
             categorias={categorias}
+            caixaAtivo={caixaAtivo}
             onSalvarCredito={comNotaETags(onSalvarUnica)}
             onSalvarForaCartao={comNotaETags(onSalvarUnicaForaCartao)}
             formaInicial={preUnica?.forma ?? 'Credito'}

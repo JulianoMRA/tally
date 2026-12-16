@@ -4,6 +4,7 @@ import { podeRegistrarPagamentoParcial } from '@domain/services/pagamento-parcia
 import { hojeIsoLocal } from '@shared/datas-locais'
 import { dataIsoSchema } from '@shared/ipc/date-schema'
 import { Button, Field, Input, Modal } from '../../components/ui'
+import { useMovimentarCaixa } from '../../hooks/use-caixa-ativo'
 import { ehValorValido, parseCentavos } from '../../lib/dinheiro'
 import { formatBRL } from '../../lib/format-brl'
 import { formatarMesReferencia } from '../../lib/formatar-data'
@@ -16,7 +17,13 @@ type Props = {
   statusFatura: StatusFatura['kind']
   /** O que falta pagar agora (RN-10): é o teto do valor. */
   restanteCentavos: number
-  onConfirmar: (input: { valorCentavos: number; dataPagamento: string }) => Promise<void>
+  /** Data de ativação do Caixa (YYYY-MM-DD); ausente/nulo quando o Caixa está inativo. */
+  caixaDataInicio?: string | null
+  onConfirmar: (input: {
+    valorCentavos: number
+    dataPagamento: string
+    movimentarCaixa?: boolean
+  }) => Promise<void>
   onCancelar: () => void
 }
 
@@ -58,6 +65,7 @@ export function RegistrarPagamentoParcialModal({
   mesReferencia,
   statusFatura,
   restanteCentavos,
+  caixaDataInicio,
   onConfirmar,
   onCancelar
 }: Props) {
@@ -65,6 +73,7 @@ export function RegistrarPagamentoParcialModal({
   const [dataPagamento, setDataPagamento] = useState(hojeIsoLocal)
   const [loading, setLoading] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
+  const caixa = useMovimentarCaixa(caixaDataInicio, dataPagamento)
 
   const dataValida = dataIsoSchema.safeParse(dataPagamento).success
   const erroDoValor = motivoDoValor(valorReais, statusFatura, restanteCentavos, dataPagamento)
@@ -74,7 +83,11 @@ export function RegistrarPagamentoParcialModal({
     setErro(null)
     setLoading(true)
     try {
-      await onConfirmar({ valorCentavos: parseCentavos(valorReais), dataPagamento })
+      await onConfirmar({
+        valorCentavos: parseCentavos(valorReais),
+        dataPagamento,
+        ...(caixa.ativo ? { movimentarCaixa: caixa.movimentarCaixa } : {})
+      })
     } catch (e) {
       setErro(mensagemErro(e, 'Erro ao registrar o pagamento.'))
     } finally {
@@ -131,6 +144,20 @@ export function RegistrarPagamentoParcialModal({
             error={!dataValida}
           />
         </Field>
+
+        {caixa.ativo && (
+          <div className={styles.caixaOpcao}>
+            <label className={styles.checkboxLabel}>
+              <input
+                type="checkbox"
+                checked={caixa.movimentarCaixa}
+                onChange={(e) => caixa.setMovimentarCaixa(e.target.checked)}
+              />
+              Movimentar o caixa
+            </label>
+            {caixa.notaAnterior && <p className={styles.caixaNota}>{caixa.notaAnterior}</p>}
+          </div>
+        )}
       </div>
 
       {erro && <p className={styles.erroAcao}>{erro}</p>}

@@ -34,6 +34,7 @@ import { avisoDePrazo } from './aviso-fechamento'
 import { statusVariant } from './status-variant'
 import styles from './faturas.module.css'
 import { useCargaAuxiliar } from '../../hooks/use-carga-auxiliar'
+import { useCaixaAtivo } from '../../hooks/use-caixa-ativo'
 import { alfabetico, porData, porNumero, type Comparador } from '../../lib/comparadores'
 import { useOrdenacao } from '../../lib/use-ordenacao'
 import { EditarAssinaturaModal } from '../assinaturas/EditarAssinaturaModal'
@@ -125,6 +126,7 @@ export function FaturaDetalhe({
   const [categorias, setCategorias] = useState<Categoria[]>([])
   const [dialogo, setDialogo] = useState<DialogoConfirma | null>(null)
   const toast = useToast()
+  const caixa = useCaixaAtivo()
 
   // Com as arquivadas: o modal de edição precisa da categoria atual mesmo
   // arquivada, e é ele quem decide o que oferecer (RF-CAT-02).
@@ -300,12 +302,16 @@ export function FaturaDetalhe({
   }
 
   // O diálogo só fecha quando pagar deu certo; a falha fica nele.
-  async function confirmarPagamento(dataPagamento: string) {
-    if (await ciclo.pagar(fatura.id, dataPagamento)) setPagando(false)
+  async function confirmarPagamento(dataPagamento: string, movimentarCaixa?: boolean) {
+    if (await ciclo.pagar(fatura.id, dataPagamento, movimentarCaixa)) setPagando(false)
   }
 
   // O erro sobe para o diálogo, que o mostra e segue aberto (RF-FAT-07).
-  async function handleRegistrarParcial(input: { valorCentavos: number; dataPagamento: string }) {
+  async function handleRegistrarParcial(input: {
+    valorCentavos: number
+    dataPagamento: string
+    movimentarCaixa?: boolean
+  }) {
     await window.api.fatura.registrarPagamentoParcial({ faturaId: fatura.id, ...input })
     toast.show('Pagamento parcial registrado.', 'success')
     setRegistrandoParcial(false)
@@ -698,6 +704,7 @@ export function FaturaDetalhe({
           restanteCentavos={restanteCentavos}
           loading={ciclo.loading}
           erro={erroDoCiclo}
+          caixaDataInicio={caixa.dataInicio}
           onConfirmar={confirmarPagamento}
           onCancelar={() => setPagando(false)}
         />
@@ -709,6 +716,7 @@ export function FaturaDetalhe({
           mesReferencia={fatura.mesReferencia}
           statusFatura={kind}
           restanteCentavos={restanteCentavos}
+          caixaDataInicio={caixa.dataInicio}
           onConfirmar={handleRegistrarParcial}
           onCancelar={() => setRegistrandoParcial(false)}
         />
