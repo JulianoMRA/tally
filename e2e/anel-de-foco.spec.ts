@@ -40,6 +40,14 @@ type Tela = { nome: string; rota: Rota; preparar?: (page: Page) => Promise<void>
 const TELAS: Tela[] = [
   { nome: 'Visão mensal', rota: 'Visão mensal' },
   {
+    nome: 'Visão mensal (Caixa ativo)',
+    rota: 'Visão mensal',
+    preparar: async (page) => {
+      await ativarCaixaNaSemente(page)
+      await expect(page.getByRole('region', { name: 'Em caixa hoje' })).toBeVisible()
+    }
+  },
+  {
     nome: 'Visão mensal, aba Análise',
     rota: 'Visão mensal',
     preparar: (page) => abrirAba(page, 'Análise')
@@ -67,6 +75,15 @@ const TELAS: Tela[] = [
   { nome: 'Busca', rota: 'Busca' },
   { nome: 'Rendas', rota: 'Rendas' },
   { nome: 'Simulação', rota: 'Simulação' },
+  {
+    nome: 'Simulação (Caixa ativo)',
+    rota: 'Simulação',
+    preparar: async (page) => {
+      await ativarCaixaNaSemente(page)
+      await page.getByRole('radio', { name: 'Saldo do caixa' }).click()
+      await expect(page.getByText('saldo em conta hoje (Caixa)')).toBeVisible()
+    }
+  },
   { nome: 'Cartões', rota: 'Cartões' },
   { nome: 'Categorias', rota: 'Categorias' },
   { nome: 'Importar dados', rota: 'Importar dados' },
