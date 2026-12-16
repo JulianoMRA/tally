@@ -18,6 +18,7 @@ import { test, expect } from './fixtures/electron-app'
 
 const ROTAS = [
   'Visão mensal',
+  'Caixa',
   'Faturas',
   'Saídas',
   'Busca',

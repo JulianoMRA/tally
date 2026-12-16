@@ -7,6 +7,7 @@ import {
   type ResultadoDaVarredura
 } from './fixtures/anel-de-foco'
 import { abrirAba, focarCartao, irPara, type Rota } from './fixtures/navegacao'
+import { ativarCaixaNaSemente } from './fixtures/caixa'
 import { semear } from './fixtures/seed'
 
 /**
@@ -42,6 +43,15 @@ const TELAS: Tela[] = [
     nome: 'Visão mensal, aba Análise',
     rota: 'Visão mensal',
     preparar: (page) => abrirAba(page, 'Análise')
+  },
+  { nome: 'Caixa (não ativado)', rota: 'Caixa' },
+  {
+    nome: 'Caixa (ativo)',
+    rota: 'Caixa',
+    preparar: async (page) => {
+      await ativarCaixaNaSemente(page)
+      await expect(page.getByRole('region', { name: 'Saldo hoje' })).toBeVisible()
+    }
   },
   { nome: 'Faturas', rota: 'Faturas' },
   {
