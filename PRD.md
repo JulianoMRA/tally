@@ -489,6 +489,18 @@ CHECK constraint: `forma_pagamento = 'Credito'` ⇔ `cartao_id IS NOT NULL`.
 
 > CHECK: `renda_id` e `descricao` são mutuamente exclusivos e exatamente um está preenchido — recebimento de fonte recorrente herda o nome dela; entrada avulsa traz o seu. Adicionados na migration 0011.
 
+### CaixaConfig
+
+`id (sempre 1), saldo_inicial_centavos (inteiro, aceita zero e negativo), data_inicio (YYYY-MM-DD), created_at, updated_at`
+
+> Tabela `caixa_config`, criada na migration 0016 (RN-11). Singleton imposto por `CHECK (id = 1)`: ausência de linha significa que o Caixa não está ativado. Entra no export/import JSON (`formatVersion` segue 1; export anterior importa como lista vazia).
+
+### MovimentacaoCaixa
+
+`id, direcao (Entrada|Saida), origem (Manual|Ajuste|Recebimento|Fatura|PagamentoParcial|Despesa), valor_centavos (> 0), data_movimentacao (YYYY-MM-DD), descricao (nullable; obrigatória e não vazia para Manual), recebimento_id (nullable), fatura_id (nullable), pagamento_parcial_id (nullable), parcela_id (nullable), created_at, updated_at`
+
+> Tabela `movimentacao_caixa`, criada na migration 0016 (RN-11). Quatro FKs explícitas com `ON DELETE RESTRICT` e índices parciais `UNIQUE` impedem movimentações órfãs e duplicidade por evento, além de manterem rótulos de linhas automáticas sempre atualizados via `LEFT JOIN`. `CHECK` garante a correspondência exata entre `origem`, `direcao` e a FK preenchida. Entra no export/import JSON (`formatVersion` segue 1; export anterior importa com a lista vazia).
+
 ---
 
 ## 7. Regras de Negócio Críticas
@@ -640,14 +652,36 @@ Um **pagamento parcial** é um valor pago numa fatura antes da quitação, com d
 
 **Uma conta só.** O total de uma fatura nasce em três pontos de leitura — o resumo por cartão, o detalhe da fatura e a visão mensal —, e os três descontam os pagamentos pela mesma função do domínio. Três contas próprias fariam a mesma fatura valer um número em cada tela.
 
+### RN-11 — Saldo real acumulado em conta (Caixa)
+
+`saldo hoje = saldo inicial + soma assinada(movimentações com data <= hoje)`
+
+`agendado líquido = soma assinada(movimentações com data > hoje)`
+
+`saldo após agendados = saldo hoje + agendado líquido`
+
+`saldo previsto ao fim do mês = saldo hoje + agendado no mês + recebimentos esperados do mês − faturas pendentes que vencem no mês (restante RN-10) − saídas Pix/Débito pendentes do mês`
+
+O **Caixa** introduz uma segunda grandeza — complementar à RN-08, nunca substituta dela. A Visão mensal (RN-08) mede o resultado do mês por competência; o Caixa mede o saldo real acumulado na conta bancária operacional como um livro-razão (ledger) opcional, ancorado num **saldo inicial** informado na ativação.
+
+**Sinal e invariante.** Toda movimentação guarda `valor_centavos` inteiro `>= 1` e `direcao` (`Entrada` ou `Saida`): valor individual negativo continua irrepresentável no projeto. Apenas o `saldo_inicial_centavos` e os saldos calculados (hoje, após agendados, corrido no extrato e previsto ao fim do mês) podem ser zero ou negativos.
+
+**Agendados fora do saldo hoje.** Movimentações já registradas com `data > hoje` (por exemplo, pagamento de fatura agendado) ficam de fora do `saldo hoje` e aparecem separadas em `agendado líquido` / `saldo após agendados`, entrando automaticamente no saldo quando a data chega. Na projeção do fim do mês entram apenas os agendados do próprio mês (`hoje < data <= fim do mês`), e as faturas pendentes entram pelo `restante` da RN-10 — evitando dupla contagem quando há pagamento parcial agendado no mês.
+
+**Conciliação.** Compara `saldo hoje` com o saldo real informado pelo banco. Se forem iguais, recusa a operação (`ja-conciliado`) para nunca criar ajuste de zero centavos; caso contrário gera uma movimentação de origem `Ajuste` (`Entrada` ou `Saida`) pela diferença absoluta, garantindo que o `saldo hoje` após o ajuste iguale exatamente o saldo do banco.
+
+**Extrato mensal com saldo corrido.** Ordenado por `(data_movimentacao ASC, id ASC)`. Quando `mes(data_inicio) === mes_alvo`, o marco informativo `Saldo inicial` entra na data `data_inicio` antes das movimentações daquele dia. `totalEntradas` e `totalSaidas` somam apenas movimentações, mantendo a identidade `saldoFinal = saldoAnterior + (mesContemInicio ? saldoInicial : 0) + totalEntradas − totalSaidas`.
+
+**Exclusão no extrato.** Apenas movimentações diretas (`Manual` e `Ajuste`) podem ser excluídas pelo extrato. Movimentações automáticas (`Recebimento`, `Fatura`, `PagamentoParcial` e `Despesa`) seguem o ciclo da tela de origem — desfazer o evento lá estorna o Caixa na mesma transação.
+
 ---
 
 ## 8. Estratégia de QA
 
 ### 8.1 Testes unitários (Vitest)
 
-- **Cobertura mínima**: piso por camada — domain 80% (regras RN-01 a RN-10), persistence 90%, shared 85%, renderer 40%, electron 10% — e 55% global sobre o app inteiro. Ver RNF-06 para por que os números mudaram em set/2026.
-- **Foco**: cálculo de fatura por data de compra (RN-01), geração de parcelas (RN-02), adiantamento (RN-03), geração de ocorrências de assinatura (RN-04), ciclo de vida da fatura (RN-06), total da fatura (RN-07), balanço mensal (RN-08), saldo simulado (RN-09), valor a pagar da fatura (RN-10).
+- **Cobertura mínima**: piso por camada — domain 80% (regras RN-01 a RN-11), persistence 90%, shared 85%, renderer 40%, electron 10% — e 55% global sobre o app inteiro. Ver RNF-06 para por que os números mudaram em set/2026.
+- **Foco**: cálculo de fatura por data de compra (RN-01), geração de parcelas (RN-02), adiantamento (RN-03), geração de ocorrências de assinatura (RN-04), ciclo de vida da fatura (RN-06), total da fatura (RN-07), balanço mensal (RN-08), saldo simulado (RN-09), valor a pagar da fatura (RN-10), saldo real em conta / Caixa (RN-11 — com testes de propriedade via `fast-check` e mutation testing via Stryker).
 - **TDD obrigatório** no domain layer: teste antes da implementação.
 
 ### 8.2 Testes de integração (Vitest + node-sqlite3-wasm em memória)

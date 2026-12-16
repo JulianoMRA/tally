@@ -107,6 +107,18 @@ export const ORCAMENTO_IPC_CHANNELS = {
   listarProgresso: 'orcamento:listar-progresso'
 } as const
 
+/**
+ * Caixa (RN-11) — saldo real acumulado em conta e livro-razão de movimentações.
+ */
+export const CAIXA_IPC_CHANNELS = {
+  obterResumo: 'caixa:obter-resumo',
+  ativar: 'caixa:ativar',
+  listarExtrato: 'caixa:listar-extrato',
+  registrarManual: 'caixa:registrar-manual',
+  conciliar: 'caixa:conciliar',
+  excluirManual: 'caixa:excluir-manual'
+} as const
+
 export const CONFIG_IPC_CHANNELS = {
   get: 'config:get',
   set: 'config:set',

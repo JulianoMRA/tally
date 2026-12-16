@@ -90,6 +90,27 @@ export {
 } from './orcamento'
 
 export {
+  CAIXA_IPC_CHANNELS,
+  MAX_DESCRICAO_MOVIMENTACAO_CAIXA,
+  ativarCaixaInputSchema,
+  listarExtratoCaixaInputSchema,
+  registrarMovimentacaoManualInputSchema,
+  conciliarCaixaInputSchema,
+  excluirMovimentacaoManualInputSchema,
+  type AtivarCaixaInput,
+  type ListarExtratoCaixaInput,
+  type RegistrarMovimentacaoManualInput,
+  type ConciliarCaixaInput,
+  type ExcluirMovimentacaoManualInput,
+  type ProjecaoMesResumoCaixa,
+  type ResumoCaixa,
+  type DestinoMovimentacaoCaixa,
+  type MovimentacaoCaixaDetalhada,
+  type ExtratoCaixaDetalhado,
+  type CaixaApi
+} from './caixa'
+
+export {
   CONFIG_IPC_CHANNELS,
   configSchema,
   CONFIG_DEFAULTS,
@@ -120,6 +141,7 @@ import type { VisaoMensalApi } from './visao-mensal'
 import type { RelatorioApi } from './relatorio'
 import type { SimulacaoApi } from './simulacao'
 import type { OrcamentoApi } from './orcamento'
+import type { CaixaApi } from './caixa'
 import type { ConfigApi, TemaApi } from './config'
 import type { DadosApi } from './importacao'
 import type { AppApi } from './app'
@@ -136,6 +158,7 @@ export type Api = {
   relatorio: RelatorioApi
   simulacao: SimulacaoApi
   orcamento: OrcamentoApi
+  caixa: CaixaApi
   config: ConfigApi
   tema: TemaApi
   dados: DadosApi

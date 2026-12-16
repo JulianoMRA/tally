@@ -51,7 +51,7 @@ describe('DadosRepository', () => {
     const payload = new DadosRepository(db).exportar()
 
     expect(payload.formatVersion).toBe(1)
-    expect(payload.app.schemaVersion).toMatch(/^0015/)
+    expect(payload.app.schemaVersion).toMatch(/^0016/)
     expect(payload.tables.cartao).toHaveLength(1)
     expect(payload.tables.orcamento).toHaveLength(1)
     expect(payload.tables.parcela).toHaveLength(1)
@@ -331,6 +331,132 @@ describe('DadosRepository — pagamento parcial', () => {
     expect(() => new DadosRepository(destino).importar(payload)).toThrow(/FOREIGN KEY/i)
     expect(destino.prepare('SELECT nome FROM cartao').get()).toEqual({ nome: 'Antigo' })
     expect(contar(destino, 'pagamento_parcial')).toBe(0)
+    origem.close()
+    destino.close()
+  })
+})
+
+/**
+ * RN-11 — as tabelas `caixa_config` e `movimentacao_caixa` (migration 0016) no
+ * export e no import JSON.
+ *
+ * `movimentacao_caixa` referencia `recebimento`, `fatura`, `pagamento_parcial`
+ * e `parcela` com ON DELETE RESTRICT: precisa vir primeiro no DELETE e por
+ * último no INSERT.
+ */
+describe('DadosRepository — Caixa', () => {
+  function seedComCaixa(db: Database): void {
+    seedBasico(db)
+    db.exec(
+      `INSERT INTO pagamento_parcial (id, fatura_id, valor_centavos, data_pagamento)
+       VALUES (1, 1, 2000, '2026-06-04')`
+    )
+    db.exec(
+      `INSERT INTO caixa_config (id, saldo_inicial_centavos, data_inicio)
+       VALUES (1, -15000, '2026-06-01')`
+    )
+    db.exec(
+      `INSERT INTO movimentacao_caixa (id, direcao, origem, valor_centavos, data_movimentacao, descricao)
+       VALUES (1, 'Entrada', 'Manual', 50000, '2026-06-02', 'Depósito inicial')`
+    )
+    db.exec(
+      `INSERT INTO movimentacao_caixa (id, direcao, origem, valor_centavos, data_movimentacao, descricao)
+       VALUES (2, 'Saida', 'Ajuste', 500, '2026-06-03', 'Tarifa')`
+    )
+    db.exec(
+      `INSERT INTO movimentacao_caixa (id, direcao, origem, valor_centavos, data_movimentacao, recebimento_id)
+       VALUES (3, 'Entrada', 'Recebimento', 80000, '2026-06-05', 1)`
+    )
+    db.exec(
+      `INSERT INTO movimentacao_caixa (id, direcao, origem, valor_centavos, data_movimentacao, pagamento_parcial_id)
+       VALUES (4, 'Saida', 'PagamentoParcial', 2000, '2026-06-04', 1)`
+    )
+    db.exec(
+      `INSERT INTO movimentacao_caixa (id, direcao, origem, valor_centavos, data_movimentacao, fatura_id)
+       VALUES (5, 'Saida', 'Fatura', 3000, '2026-06-12', 1)`
+    )
+    db.exec(
+      `INSERT INTO movimentacao_caixa (id, direcao, origem, valor_centavos, data_movimentacao, parcela_id)
+       VALUES (6, 'Saida', 'Despesa', 5000, '2026-06-03', 1)`
+    )
+  }
+
+  it('round-trip preserva caixa_config (inclusive saldo negativo) e movimentações manuais e automáticas', () => {
+    const origem = novoBanco()
+    seedComCaixa(origem)
+    const payload = new DadosRepository(origem).exportar()
+
+    expect(payload.tables.caixa_config).toHaveLength(1)
+    expect(payload.tables.movimentacao_caixa).toHaveLength(6)
+
+    const destino = novoBanco()
+    const { totalLinhas } = new DadosRepository(destino).importar(payload)
+
+    // 8 básicas + 1 pagamento_parcial + 1 caixa_config + 6 movimentacao_caixa
+    expect(totalLinhas).toBe(16)
+    expect(
+      destino.prepare('SELECT saldo_inicial_centavos, data_inicio FROM caixa_config').get()
+    ).toEqual({
+      saldo_inicial_centavos: -15000,
+      data_inicio: '2026-06-01'
+    })
+    expect(contar(destino, 'movimentacao_caixa')).toBe(6)
+    origem.close()
+    destino.close()
+  })
+
+  it('export anterior à 0016, sem as chaves do Caixa, continua importável', () => {
+    const origem = novoBanco()
+    seedBasico(origem)
+    const payload = new DadosRepository(origem).exportar()
+    const tabelasAntigas: Record<string, unknown> = { ...payload.tables }
+    delete tabelasAntigas.caixa_config
+    delete tabelasAntigas.movimentacao_caixa
+    payload.app.schemaVersion = '0015_pagamento_parcial'
+
+    const destino = novoBanco()
+    const antigo = exportPayloadSchema.parse({ ...payload, tables: tabelasAntigas })
+    const { totalLinhas } = new DadosRepository(destino).importar(antigo)
+
+    expect(totalLinhas).toBe(8)
+    expect(contar(destino, 'caixa_config')).toBe(0)
+    expect(contar(destino, 'movimentacao_caixa')).toBe(0)
+    origem.close()
+    destino.close()
+  })
+
+  it('importa sobre uma base que já tem movimentações no Caixa sem quebrar FK RESTRICT', () => {
+    const origem = novoBanco()
+    seedBasico(origem)
+    const payload = new DadosRepository(origem).exportar()
+
+    const destino = novoBanco()
+    seedComCaixa(destino)
+
+    expect(() => new DadosRepository(destino).importar(payload)).not.toThrow()
+    expect(contar(destino, 'caixa_config')).toBe(0)
+    expect(contar(destino, 'movimentacao_caixa')).toBe(0)
+    expect(contar(destino, 'fatura')).toBe(1)
+    origem.close()
+    destino.close()
+  })
+
+  it('movimentação apontando para pai inexistente reverte a importação inteira', () => {
+    const origem = novoBanco()
+    seedComCaixa(origem)
+    const payload = new DadosRepository(origem).exportar()
+    const movRec = payload.tables.movimentacao_caixa.find((m) => m.origem === 'Recebimento')
+    ;(movRec as Record<string, unknown>).recebimento_id = 999
+
+    const destino = novoBanco()
+    destino.exec(
+      `INSERT INTO cartao (id, nome, dia_fechamento, dia_vencimento, cor) VALUES (99, 'Antigo', 1, 1, '#000000')`
+    )
+
+    expect(() => new DadosRepository(destino).importar(payload)).toThrow(/FOREIGN KEY/i)
+    expect(destino.prepare('SELECT nome FROM cartao').get()).toEqual({ nome: 'Antigo' })
+    expect(contar(destino, 'caixa_config')).toBe(0)
+    expect(contar(destino, 'movimentacao_caixa')).toBe(0)
     origem.close()
     destino.close()
   })

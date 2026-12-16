@@ -13,6 +13,7 @@ import {
   RELATORIO_IPC_CHANNELS,
   SIMULACAO_IPC_CHANNELS,
   ORCAMENTO_IPC_CHANNELS,
+  CAIXA_IPC_CHANNELS,
   CONFIG_IPC_CHANNELS,
   DADOS_IPC_CHANNELS,
   APP_IPC_CHANNELS,
@@ -71,6 +72,13 @@ import type {
   RemoverLimiteInput,
   ListarProgressoInput
 } from '@shared/ipc/orcamento'
+import type {
+  AtivarCaixaInput,
+  ConciliarCaixaInput,
+  ExcluirMovimentacaoManualInput,
+  ListarExtratoCaixaInput,
+  RegistrarMovimentacaoManualInput
+} from '@shared/ipc/caixa'
 import type { ObterSimulacaoInput, SalvarSimulacaoInput } from '@shared/ipc/simulacao'
 import type { Config, RestaurarBackupInput, Tema } from '@shared/ipc/config'
 import type { ImportarCsvInput, ExportarMesInput } from '@shared/ipc/importacao'
@@ -269,6 +277,18 @@ contextBridge.exposeInMainWorld('api', {
       ipcRenderer.invoke(ORCAMENTO_IPC_CHANNELS.removerLimite, input),
     listarProgresso: (input: ListarProgressoInput) =>
       ipcRenderer.invoke(ORCAMENTO_IPC_CHANNELS.listarProgresso, input)
+  },
+  caixa: {
+    obterResumo: () => ipcRenderer.invoke(CAIXA_IPC_CHANNELS.obterResumo),
+    ativar: (input: AtivarCaixaInput) => ipcRenderer.invoke(CAIXA_IPC_CHANNELS.ativar, input),
+    listarExtrato: (input: ListarExtratoCaixaInput) =>
+      ipcRenderer.invoke(CAIXA_IPC_CHANNELS.listarExtrato, input),
+    registrarManual: (input: RegistrarMovimentacaoManualInput) =>
+      ipcRenderer.invoke(CAIXA_IPC_CHANNELS.registrarManual, input),
+    conciliar: (input: ConciliarCaixaInput) =>
+      ipcRenderer.invoke(CAIXA_IPC_CHANNELS.conciliar, input),
+    excluirManual: (input: ExcluirMovimentacaoManualInput) =>
+      ipcRenderer.invoke(CAIXA_IPC_CHANNELS.excluirManual, input)
   },
   config: {
     get: () => ipcRenderer.invoke(CONFIG_IPC_CHANNELS.get),

@@ -116,7 +116,10 @@ function payloadValido(): ExportPayload {
       despesa_tag: [],
       // Mesma mecânica de `tag`: a tabela nasceu na migration 0015 e tem
       // `.default([])` para o export anterior a ela continuar importável.
-      pagamento_parcial: []
+      pagamento_parcial: [],
+      // Tabelas da migration 0016 (RN-11 — Caixa).
+      caixa_config: [],
+      movimentacao_caixa: []
     }
   } as ExportPayload
 }
@@ -216,6 +219,97 @@ describe('exportPayloadSchema — validação por tabela', () => {
   })
 })
 
+describe('exportPayloadSchema — Caixa', () => {
+  function caixaConfigValida(): Record<string, unknown> {
+    return {
+      id: 1,
+      saldo_inicial_centavos: -25000,
+      data_inicio: '2026-12-16',
+      created_at: '2026-12-16 10:00:00',
+      updated_at: '2026-12-16 10:00:00'
+    }
+  }
+
+  function movimentacaoValida(): Record<string, unknown> {
+    return {
+      id: 1,
+      direcao: 'Entrada',
+      origem: 'Manual',
+      valor_centavos: 15000,
+      data_movimentacao: '2026-12-16',
+      descricao: 'Depósito',
+      recebimento_id: null,
+      fatura_id: null,
+      pagamento_parcial_id: null,
+      parcela_id: null,
+      created_at: '2026-12-16 10:00:00',
+      updated_at: '2026-12-16 10:00:00'
+    }
+  }
+
+  it('aceita export anterior à 0016, sem as chaves do Caixa, como listas vazias', () => {
+    const p = payloadValido()
+    delete (p.tables as Record<string, unknown>).caixa_config
+    delete (p.tables as Record<string, unknown>).movimentacao_caixa
+
+    const parsed = exportPayloadSchema.parse(p)
+
+    expect(parsed.tables.caixa_config).toEqual([])
+    expect(parsed.tables.movimentacao_caixa).toEqual([])
+  })
+
+  it('aceita caixa_config com saldo inicial negativo, zero ou positivo', () => {
+    for (const saldo of [-50000, 0, 120000]) {
+      const p = payloadValido()
+      p.tables.caixa_config = [
+        { ...caixaConfigValida(), saldo_inicial_centavos: saldo }
+      ] as ExportPayload['tables']['caixa_config']
+
+      expect(() => exportPayloadSchema.parse(p)).not.toThrow()
+    }
+  })
+
+  it.each([
+    ['id diferente de 1', { id: 2 }],
+    ['saldo fracionário', { saldo_inicial_centavos: 10.5 }],
+    ['data impossível', { data_inicio: '2026-02-30' }],
+    ['data fora do formato', { data_inicio: '16/12/2026' }]
+  ])('rejeita caixa_config com %s', (_caso, campo) => {
+    const p = payloadValido()
+    p.tables.caixa_config = [
+      { ...caixaConfigValida(), ...campo }
+    ] as ExportPayload['tables']['caixa_config']
+
+    expect(() => exportPayloadSchema.parse(p)).toThrow()
+  })
+
+  it('aceita movimentacao_caixa válida', () => {
+    const p = payloadValido()
+    p.tables.movimentacao_caixa = [
+      movimentacaoValida()
+    ] as ExportPayload['tables']['movimentacao_caixa']
+
+    expect(exportPayloadSchema.parse(p).tables.movimentacao_caixa).toHaveLength(1)
+  })
+
+  it.each([
+    ['valor zero', { valor_centavos: 0 }],
+    ['valor negativo', { valor_centavos: -100 }],
+    ['valor fracionário', { valor_centavos: 12.5 }],
+    ['direcao inválida', { direcao: 'Transferencia' }],
+    ['origem inválida', { origem: 'Investimento' }],
+    ['data impossível', { data_movimentacao: '2026-02-30' }],
+    ['data fora do formato', { data_movimentacao: '16/12/2026' }]
+  ])('rejeita movimentacao_caixa com %s', (_caso, campo) => {
+    const p = payloadValido()
+    p.tables.movimentacao_caixa = [
+      { ...movimentacaoValida(), ...campo }
+    ] as ExportPayload['tables']['movimentacao_caixa']
+
+    expect(() => exportPayloadSchema.parse(p)).toThrow()
+  })
+})
+
 /**
  * RN-10 — a tabela `pagamento_parcial` entra no export (migration 0015).
  *
@@ -256,6 +350,97 @@ describe('exportPayloadSchema — pagamento parcial', () => {
     p.tables.pagamento_parcial = [
       { ...pagamentoValido(), ...campo }
     ] as ExportPayload['tables']['pagamento_parcial']
+
+    expect(() => exportPayloadSchema.parse(p)).toThrow()
+  })
+})
+
+describe('exportPayloadSchema — Caixa', () => {
+  function caixaConfigValida(): Record<string, unknown> {
+    return {
+      id: 1,
+      saldo_inicial_centavos: -25000,
+      data_inicio: '2026-12-16',
+      created_at: '2026-12-16 10:00:00',
+      updated_at: '2026-12-16 10:00:00'
+    }
+  }
+
+  function movimentacaoValida(): Record<string, unknown> {
+    return {
+      id: 1,
+      direcao: 'Entrada',
+      origem: 'Manual',
+      valor_centavos: 15000,
+      data_movimentacao: '2026-12-16',
+      descricao: 'Depósito',
+      recebimento_id: null,
+      fatura_id: null,
+      pagamento_parcial_id: null,
+      parcela_id: null,
+      created_at: '2026-12-16 10:00:00',
+      updated_at: '2026-12-16 10:00:00'
+    }
+  }
+
+  it('aceita export anterior à 0016, sem as chaves do Caixa, como listas vazias', () => {
+    const p = payloadValido()
+    delete (p.tables as Record<string, unknown>).caixa_config
+    delete (p.tables as Record<string, unknown>).movimentacao_caixa
+
+    const parsed = exportPayloadSchema.parse(p)
+
+    expect(parsed.tables.caixa_config).toEqual([])
+    expect(parsed.tables.movimentacao_caixa).toEqual([])
+  })
+
+  it('aceita caixa_config com saldo inicial negativo, zero ou positivo', () => {
+    for (const saldo of [-50000, 0, 120000]) {
+      const p = payloadValido()
+      p.tables.caixa_config = [
+        { ...caixaConfigValida(), saldo_inicial_centavos: saldo }
+      ] as ExportPayload['tables']['caixa_config']
+
+      expect(() => exportPayloadSchema.parse(p)).not.toThrow()
+    }
+  })
+
+  it.each([
+    ['id diferente de 1', { id: 2 }],
+    ['saldo fracionário', { saldo_inicial_centavos: 10.5 }],
+    ['data impossível', { data_inicio: '2026-02-30' }],
+    ['data fora do formato', { data_inicio: '16/12/2026' }]
+  ])('rejeita caixa_config com %s', (_caso, campo) => {
+    const p = payloadValido()
+    p.tables.caixa_config = [
+      { ...caixaConfigValida(), ...campo }
+    ] as ExportPayload['tables']['caixa_config']
+
+    expect(() => exportPayloadSchema.parse(p)).toThrow()
+  })
+
+  it('aceita movimentacao_caixa válida', () => {
+    const p = payloadValido()
+    p.tables.movimentacao_caixa = [
+      movimentacaoValida()
+    ] as ExportPayload['tables']['movimentacao_caixa']
+
+    expect(exportPayloadSchema.parse(p).tables.movimentacao_caixa).toHaveLength(1)
+  })
+
+  it.each([
+    ['valor zero', { valor_centavos: 0 }],
+    ['valor negativo', { valor_centavos: -100 }],
+    ['valor fracionário', { valor_centavos: 12.5 }],
+    ['direcao inválida', { direcao: 'Transferencia' }],
+    ['origem inválida', { origem: 'Investimento' }],
+    ['data impossível', { data_movimentacao: '2026-02-30' }],
+    ['data fora do formato', { data_movimentacao: '16/12/2026' }]
+  ])('rejeita movimentacao_caixa com %s', (_caso, campo) => {
+    const p = payloadValido()
+    p.tables.movimentacao_caixa = [
+      { ...movimentacaoValida(), ...campo }
+    ] as ExportPayload['tables']['movimentacao_caixa']
 
     expect(() => exportPayloadSchema.parse(p)).toThrow()
   })
