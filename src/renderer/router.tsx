@@ -6,6 +6,7 @@ import { RouteErrorBoundary } from './components/ui/ErrorBoundary'
 // Páginas carregadas sob demanda (code splitting por rota). Cada uma vira um
 // chunk separado, reduzindo o bundle inicial; o Suspense do App exibe o fallback.
 const VisaoMensalPage = lazy(() => import('./features/visao-mensal/VisaoMensalPage'))
+const CaixaPage = lazy(() => import('./features/caixa/CaixaPage'))
 const CartoesPage = lazy(() => import('./features/cartoes/CartoesPage'))
 const CategoriasPage = lazy(() => import('./features/categorias/CategoriasPage'))
 const SaidasPage = lazy(() => import('./features/saidas/SaidasPage'))
@@ -40,6 +41,7 @@ export const router = createHashRouter([
     children: [
       { index: true, element: <Navigate to="/mensal" replace /> },
       { path: 'mensal', element: <VisaoMensalPage />, handle: { titulo: 'Visão mensal' } },
+      { path: 'caixa', element: <CaixaPage />, handle: { titulo: 'Caixa' } },
       { path: 'cartoes', element: <CartoesPage />, handle: { titulo: 'Cartões' } },
       { path: 'categorias', element: <CategoriasPage />, handle: { titulo: 'Categorias' } },
       { path: 'saidas', element: <SaidasPage />, handle: { titulo: 'Saídas' } },
