@@ -25,8 +25,9 @@ export function registerRecebimentoHandlers(db: Database, ipcMain: IpcMain): voi
   })
 
   ipcMain.handle(RECEBIMENTO_IPC_CHANNELS.marcarRecebido, (_event, payload: unknown) => {
-    const { recebimentoId, dataRecebida } = marcarRecebidoInputSchema.parse(payload)
-    return repo.marcarRecebido(recebimentoId, dataRecebida)
+    const { recebimentoId, dataRecebida, movimentarCaixa } =
+      marcarRecebidoInputSchema.parse(payload)
+    return repo.marcarRecebido(recebimentoId, dataRecebida, movimentarCaixa)
   })
 
   ipcMain.handle(RECEBIMENTO_IPC_CHANNELS.atualizar, (_event, payload: unknown) => {

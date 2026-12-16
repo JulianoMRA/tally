@@ -3,6 +3,7 @@ import type { Despesa, FormaPagamento, TipoDespesa } from '../../domain/entities
 import type { Fatura, StatusFatura } from '../../domain/entities/fatura'
 import type { Parcela, StatusParcela } from '../../domain/entities/parcela'
 import type { Repository } from './types'
+import { CaixaRepository } from './caixa-repository'
 import { CartaoRepository } from './cartao-repository'
 import { CategoriaRepository } from './categoria-repository'
 import { FaturaRepository } from './fatura-repository'
@@ -82,6 +83,8 @@ export type CriarDespesaUnicaForaCartaoInput = {
   formaPagamento: FormaPagamentoForaCartao
   valorCentavos: number
   dataCompra: string
+  /** Quando true, parcela nasce Paga na `dataCompra` e desconta do Caixa se Pix/Débito. */
+  jaPago?: boolean
 }
 
 export type ResultadoCriarUnicaForaCartao = {
@@ -611,14 +614,25 @@ export class DespesaRepository implements Repository {
       if (!despesaRow) throw new Error('Falha ao recuperar despesa após criar')
       const despesa = mapDespesa(despesaRow)
 
+      const jaPago = input.jaPago === true
       const parcela = parcelaRepo.criar({
         despesaId: despesa.id,
         faturaId: null,
         numero: 1,
         total: 1,
         valorCentavos: input.valorCentavos,
-        dataReferencia: input.dataCompra
+        dataReferencia: input.dataCompra,
+        status: jaPago ? 'Paga' : 'Pendente',
+        dataPagamento: jaPago ? input.dataCompra : null
       })
+
+      if (jaPago && input.formaPagamento !== 'Dinheiro') {
+        new CaixaRepository(this.db).registrarParcela({
+          parcelaId: parcela.id,
+          valorCentavos: parcela.valorCentavos,
+          dataMovimentacao: input.dataCompra
+        })
+      }
 
       return { despesa, parcela }
     })()

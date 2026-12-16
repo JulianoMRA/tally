@@ -14,7 +14,8 @@ export const cartaoIdSchema = idSchema
 
 export const pagarFaturaInputSchema = z.object({
   faturaId: idSchema,
-  dataPagamento: dataIsoSchema
+  dataPagamento: dataIsoSchema,
+  movimentarCaixa: z.boolean().optional()
 })
 
 export type PagarFaturaInput = z.infer<typeof pagarFaturaInputSchema>
@@ -33,7 +34,8 @@ export const registrarPagamentoParcialInputSchema = z.object({
     .number({ message: 'Valor é obrigatório' })
     .int()
     .min(1, 'Valor deve ser maior que zero'),
-  dataPagamento: dataIsoSchema
+  dataPagamento: dataIsoSchema,
+  movimentarCaixa: z.boolean().optional()
 })
 
 export type RegistrarPagamentoParcialInput = z.infer<typeof registrarPagamentoParcialInputSchema>
@@ -106,7 +108,7 @@ export type FaturaApi = {
   listarResumoPorCartao: (cartaoId: number) => Promise<FaturaComTotal[]>
   detalharComParcelas: (faturaId: number) => Promise<FaturaDetalhada | null>
   fechar: (faturaId: number) => Promise<Fatura>
-  pagar: (faturaId: number, dataPagamento: string) => Promise<Fatura>
+  pagar: (faturaId: number, dataPagamento: string, movimentarCaixa?: boolean) => Promise<Fatura>
   reabrir: (faturaId: number) => Promise<Fatura>
   registrarPagamentoParcial: (input: RegistrarPagamentoParcialInput) => Promise<PagamentoParcial>
   excluirPagamentoParcial: (input: ExcluirPagamentoParcialInput) => Promise<void>

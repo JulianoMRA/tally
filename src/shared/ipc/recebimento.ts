@@ -17,7 +17,8 @@ const camposComunsAvulso = {
   descricao: descricaoSchema,
   valorCentavos: valorSchema,
   dataEsperada: dataIsoSchema,
-  dataRecebida: dataIsoSchema.optional()
+  dataRecebida: dataIsoSchema.optional(),
+  movimentarCaixa: z.boolean().optional()
 }
 
 /**
@@ -42,7 +43,8 @@ export type AtualizarRecebimentoInput = z.infer<typeof atualizarRecebimentoInput
 
 export const marcarRecebidoInputSchema = z.object({
   recebimentoId: z.number().int().positive(),
-  dataRecebida: dataIsoSchema
+  dataRecebida: dataIsoSchema,
+  movimentarCaixa: z.boolean().optional()
 })
 
 export type MarcarRecebidoInput = z.infer<typeof marcarRecebidoInputSchema>

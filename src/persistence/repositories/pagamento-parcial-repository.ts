@@ -2,6 +2,7 @@ import type { Database } from '../database'
 import type { PagamentoParcial } from '../../domain/entities/pagamento-parcial'
 import type { RegistrarPagamentoParcialInput } from '../../shared/ipc/fatura'
 import type { Repository } from './types'
+import { CaixaRepository } from './caixa-repository'
 import {
   calcularRestanteDaFatura,
   podeExcluirPagamentoParcial,
@@ -87,19 +88,34 @@ export class PagamentoParcialRepository implements Repository {
           'INSERT INTO pagamento_parcial (fatura_id, valor_centavos, data_pagamento) VALUES (?, ?, ?)'
         )
         .run(input.faturaId, input.valorCentavos, input.dataPagamento)
-      return this.buscarOuFalhar(Number(info.lastInsertRowid))
+      const pagamento = this.buscarOuFalhar(Number(info.lastInsertRowid))
+
+      if (input.movimentarCaixa !== false) {
+        new CaixaRepository(this.db).registrarPagamentoParcial({
+          pagamentoParcialId: pagamento.id,
+          valorCentavos: pagamento.valorCentavos,
+          dataMovimentacao: pagamento.dataPagamento
+        })
+      }
+
+      return pagamento
     })()
   }
 
   /**
-   * RN-10 — exclui um pagamento parcial. Fatura Paga recusa: quem quer mexer
-   * nela reabre antes (RF-FAT-05), como em todo o resto do ciclo.
+   * RN-10 — exclui um pagamento parcial e estorna sua eventual movimentação no
+   * Caixa na mesma transação (antes do DELETE, por causa do ON DELETE RESTRICT).
+   * Fatura Paga recusa: quem quer mexer nela reabre antes (RF-FAT-05), como em
+   * todo o resto do ciclo.
    */
   excluir(id: number): void {
-    const pagamento = this.buscarOuFalhar(id)
-    const permitido = podeExcluirPagamentoParcial(this.statusDaFatura(pagamento.faturaId))
-    if (!permitido.ok) throw new Error(permitido.erro)
+    this.db.transaction(() => {
+      const pagamento = this.buscarOuFalhar(id)
+      const permitido = podeExcluirPagamentoParcial(this.statusDaFatura(pagamento.faturaId))
+      if (!permitido.ok) throw new Error(permitido.erro)
 
-    this.db.prepare('DELETE FROM pagamento_parcial WHERE id = ?').run(id)
+      new CaixaRepository(this.db).removerPorPagamentoParcial(id)
+      this.db.prepare('DELETE FROM pagamento_parcial WHERE id = ?').run(id)
+    })()
   }
 }

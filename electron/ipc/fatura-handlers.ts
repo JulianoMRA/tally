@@ -115,17 +115,21 @@ export function registerFaturaHandlers(db: Database, ipcMain: IpcMain): void {
     return faturaRepo.fechar(faturaId)
   })
 
-  ipcMain.handle(FATURA_IPC_CHANNELS.pagar, (_event, faturaIdRaw: unknown, dataRaw: unknown) => {
-    const { faturaId, dataPagamento } = pagarFaturaInputSchema.parse({
-      faturaId: faturaIdRaw,
-      dataPagamento: dataRaw
-    })
-    const fatura = faturaRepo.findById(faturaId)
-    if (!fatura) throw new Error(`Fatura #${faturaId} não encontrada`)
-    const resultado = pagarFatura(fatura, dataPagamento)
-    if (!resultado.ok) throw new Error(resultado.erro)
-    return faturaRepo.pagar(faturaId, dataPagamento)
-  })
+  ipcMain.handle(
+    FATURA_IPC_CHANNELS.pagar,
+    (_event, faturaIdRaw: unknown, dataRaw: unknown, movimentarCaixaRaw?: unknown) => {
+      const { faturaId, dataPagamento, movimentarCaixa } = pagarFaturaInputSchema.parse({
+        faturaId: faturaIdRaw,
+        dataPagamento: dataRaw,
+        movimentarCaixa: movimentarCaixaRaw
+      })
+      const fatura = faturaRepo.findById(faturaId)
+      if (!fatura) throw new Error(`Fatura #${faturaId} não encontrada`)
+      const resultado = pagarFatura(fatura, dataPagamento)
+      if (!resultado.ok) throw new Error(resultado.erro)
+      return faturaRepo.pagar(faturaId, dataPagamento, movimentarCaixa)
+    }
+  )
 
   ipcMain.handle(FATURA_IPC_CHANNELS.reabrir, (_event, payload: unknown) => {
     const faturaId = faturaIdSchema.parse(payload)

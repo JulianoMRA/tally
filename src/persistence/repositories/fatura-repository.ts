@@ -11,7 +11,11 @@ import {
   quitadaPorParciais
 } from '../../domain/services/pagamento-parcial'
 import type { Repository } from './types'
+import { CaixaRepository } from './caixa-repository'
+import { SQL_FATURA_VISIVEL } from './fatura-visivel'
 import { mapFatura, type FaturaRow } from './row-mappers'
+
+export { SQL_FATURA_VISIVEL }
 
 export type ResumoFatura = {
   fatura: Fatura
@@ -28,20 +32,6 @@ export type AvisoFatura = {
   cartaoNome: string
   fatura: Fatura
 }
-
-/**
- * Predicado de fatura visível, para queries que partem da FATURA (e não do
- * cartão). Espera os aliases `f` (fatura) e `c` (cartao).
- *
- * A RF-CAR-02 mantém o histórico do cartão arquivado visível — mas fatura sem
- * nenhuma parcela não é histórico, é resíduo: a fatura nasce no upsert da
- * compra e sobrevive à exclusão da despesa. Sem esse filtro, um cartão criado
- * por engano continuava aparecendo na visão mensal e nas notificações depois
- * de arquivado.
- */
-export const SQL_FATURA_VISIVEL = `(
-    c.ativo = 1 OR EXISTS (SELECT 1 FROM parcela px WHERE px.fatura_id = f.id)
-  )`
 
 export class FaturaRepository implements Repository {
   constructor(public readonly db: Database) {}
@@ -149,9 +139,25 @@ export class FaturaRepository implements Repository {
    * RN-06 — pagar a fatura também marca suas parcelas Pendente como Paga,
    * com a mesma data de pagamento. É essa sincronização que arma as regras
    * RF-DES-09/10 (despesa com parcela paga não pode ser excluída/editada).
+   *
+   * RN-10 / RN-11 — com Caixa ativo e `movimentarCaixa !== false`, registra
+   * saída somente pelo `restanteCentavos` (total menos pagamentos parciais),
+   * sem criar linha zerada quando os parciais já cobrem a fatura.
    */
-  pagar(id: number, dataPagamento: string): Fatura {
+  pagar(id: number, dataPagamento: string, movimentarCaixa?: boolean): Fatura {
     return this.db.transaction(() => {
+      const somas = this.db
+        .prepare(
+          `SELECT
+             COALESCE((SELECT SUM(p.valor_centavos) FROM parcela p WHERE p.fatura_id = ?), 0) AS total,
+             COALESCE((SELECT SUM(pp.valor_centavos) FROM pagamento_parcial pp WHERE pp.fatura_id = ?), 0) AS pago_parcial`
+        )
+        .get(id, id) as { total: number; pago_parcial: number }
+      const { restanteCentavos } = calcularRestanteDaFatura(
+        Number(somas.total),
+        Number(somas.pago_parcial)
+      )
+
       this.db
         .prepare(
           `UPDATE fatura
@@ -168,17 +174,29 @@ export class FaturaRepository implements Repository {
         .run(dataPagamento, id)
       const fatura = this.findById(id)
       if (!fatura) throw new Error(`pagar: fatura #${id} não encontrada`)
+
+      if (movimentarCaixa !== false && restanteCentavos > 0) {
+        new CaixaRepository(this.db).registrarFatura({
+          faturaId: id,
+          valorCentavos: restanteCentavos,
+          dataMovimentacao: dataPagamento
+        })
+      }
+
       return fatura
     })()
   }
 
   /**
-   * Reverte o pagamento: as parcelas voltam a Pendente e a fatura assume o
-   * status decidido pelo domain (reabrirFatura em ciclo-fatura.ts): Aberta
-   * quando o fechamento ainda não passou, Fechada quando já venceu (RN-06).
+   * Reverte o pagamento: as parcelas voltam a Pendente, a movimentação de
+   * quitação no Caixa (`origem = 'Fatura'`) é estornada (preservando os
+   * pagamentos parciais e suas movimentações), e a fatura assume o status
+   * decidido pelo domain (reabrirFatura em ciclo-fatura.ts): Aberta quando o
+   * fechamento ainda não passou, Fechada quando já venceu (RN-06).
    */
   reabrir(id: number, novoStatus: 'Aberta' | 'Fechada'): Fatura {
     return this.db.transaction(() => {
+      new CaixaRepository(this.db).removerPorFatura(id)
       this.db
         .prepare(
           `UPDATE fatura

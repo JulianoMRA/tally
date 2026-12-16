@@ -3,6 +3,7 @@ import type { IpcMain } from 'electron'
 import type { Database } from '../../../src/persistence/database'
 import { openInMemoryDatabase } from '../../../src/persistence/database'
 import { runMigrations } from '../../../src/persistence/migrations/runner'
+import { CaixaRepository } from '../../../src/persistence/repositories/caixa-repository'
 import { DESPESA_IPC_CHANNELS } from '../../../src/shared/ipc/despesa'
 import { registerDespesaHandlers } from '../despesa-handlers'
 
@@ -137,5 +138,81 @@ describe('handlers de ocorrência paga (RF-DES-21)', () => {
     expect(linhas).toHaveLength(1)
     expect(linhas[0].descricao).toBe('Aluguel')
     expect(linhas[0].faturaId).toBeNull()
+  })
+})
+
+describe('despesa-handlers — integração com o Caixa (R8)', () => {
+  let db: Database
+  let ipc: ReturnType<typeof ipcMainFalso>
+  let caixaRepo: CaixaRepository
+  let categoriaId: number
+
+  beforeEach(() => {
+    db = openInMemoryDatabase()
+    runMigrations(db)
+    ipc = ipcMainFalso()
+    registerDespesaHandlers(db, ipc.ipcMain)
+    caixaRepo = new CaixaRepository(db)
+    caixaRepo.ativar({ saldoInicialCentavos: 100_000, dataInicio: '2026-12-01' })
+    categoriaId = Number(
+      db.prepare("INSERT INTO categoria (nome, cor) VALUES ('Mercado', '#aaa')").run()
+        .lastInsertRowid
+    )
+  })
+
+  it('criarUnicaForaCartao aceita jaPago: true e desconta do Caixa quando Pix', () => {
+    const res = ipc.invocar(DESPESA_IPC_CHANNELS.criarUnicaForaCartao, {
+      descricao: 'Padaria',
+      categoriaId,
+      formaPagamento: 'Pix',
+      valorCentavos: 5_000,
+      dataCompra: '2026-12-10',
+      jaPago: true
+    }) as { parcela: { status: string; dataPagamento: string | null } }
+
+    expect(res.parcela.status).toBe('Paga')
+    expect(res.parcela.dataPagamento).toBe('2026-12-10')
+    expect(caixaRepo.obterResumo('2026-12-16')).toMatchObject({
+      ativo: true,
+      saldoHojeCentavos: 95_000
+    })
+  })
+
+  it('criarUnicaForaCartao rejeita jaPago não booleano no schema Zod', () => {
+    expect(() =>
+      ipc.invocar(DESPESA_IPC_CHANNELS.criarUnicaForaCartao, {
+        descricao: 'Padaria',
+        categoriaId,
+        formaPagamento: 'Pix',
+        valorCentavos: 5_000,
+        dataCompra: '2026-12-10',
+        jaPago: 'sim'
+      })
+    ).toThrow()
+  })
+
+  it('marcarOcorrenciaPaga e desmarcarOcorrenciaPaga atualizam o saldo do Caixa', () => {
+    const { parcela } = ipc.invocar(DESPESA_IPC_CHANNELS.criarUnicaForaCartao, {
+      descricao: 'Mercado',
+      categoriaId,
+      formaPagamento: 'Debito',
+      valorCentavos: 12_000,
+      dataCompra: '2026-12-10'
+    }) as { parcela: { id: number } }
+
+    ipc.invocar(DESPESA_IPC_CHANNELS.marcarOcorrenciaPaga, {
+      parcelaId: parcela.id,
+      dataPagamento: '2026-12-11'
+    })
+    expect(caixaRepo.obterResumo('2026-12-16')).toMatchObject({
+      ativo: true,
+      saldoHojeCentavos: 88_000
+    })
+
+    ipc.invocar(DESPESA_IPC_CHANNELS.desmarcarOcorrenciaPaga, { parcelaId: parcela.id })
+    expect(caixaRepo.obterResumo('2026-12-16')).toMatchObject({
+      ativo: true,
+      saldoHojeCentavos: 100_000
+    })
   })
 })
