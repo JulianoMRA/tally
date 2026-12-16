@@ -4,11 +4,13 @@ import { openInMemoryDatabase } from '../database'
 import { runMigrations } from '../migrations/runner'
 
 const EXPECTED_TABLES = [
+  'caixa_config',
   'cartao',
   'categoria',
   'despesa',
   'despesa_tag',
   'fatura',
+  'movimentacao_caixa',
   'orcamento',
   'pagamento_parcial',
   'parcela',
@@ -169,7 +171,8 @@ describe('migration 0001_initial_schema', () => {
       '0012_realinha_data_referencia_apos_adiantamento',
       '0013_recorrente_fora_de_cartao',
       '0014_categoria_sem_tipo',
-      '0015_pagamento_parcial'
+      '0015_pagamento_parcial',
+      '0016_caixa'
     ])
   })
 })

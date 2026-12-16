@@ -8,7 +8,11 @@ import { exportPayloadSchema, type ExportPayload } from '../../shared/ipc/dados'
 // `pagamento_parcial` referencia `fatura` com RESTRICT: fora destas listas, ou
 // depois de `fatura` na primeira, importar sobre uma base que ja tem pagamento
 // parcial morreria no `DELETE FROM fatura`.
+// `movimentacao_caixa` referencia `recebimento`, `fatura`, `pagamento_parcial`
+// e `parcela` com RESTRICT: precisa vir PRIMEIRO no DELETE e por ÚLTIMO no INSERT.
 const ORDEM_DELETE = [
+  'movimentacao_caixa',
+  'caixa_config',
   'despesa_tag',
   'parcela',
   'pagamento_parcial',
@@ -22,6 +26,7 @@ const ORDEM_DELETE = [
   'cartao'
 ] as const
 const ORDEM_INSERT = [
+  'caixa_config',
   'cartao',
   'categoria',
   'orcamento',
@@ -32,7 +37,8 @@ const ORDEM_INSERT = [
   'pagamento_parcial',
   'recebimento',
   'tag',
-  'despesa_tag'
+  'despesa_tag',
+  'movimentacao_caixa'
 ] as const
 
 /**
@@ -86,7 +92,9 @@ export class DadosRepository implements Repository {
         recebimento: this.lerTabela('recebimento'),
         tag: this.lerTabela('tag'),
         despesa_tag: this.lerTabela('despesa_tag'),
-        pagamento_parcial: this.lerTabela('pagamento_parcial')
+        pagamento_parcial: this.lerTabela('pagamento_parcial'),
+        caixa_config: this.lerTabela('caixa_config'),
+        movimentacao_caixa: this.lerTabela('movimentacao_caixa')
       }
     })
   }

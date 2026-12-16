@@ -10,6 +10,12 @@
  *   * status string ↔ discriminated union (Fatura)
  *   * NULL ↔ null (nunca undefined em campos persistidos)
  */
+import type {
+  CaixaConfig,
+  DirecaoMovimentacaoCaixa,
+  MovimentacaoCaixa,
+  OrigemMovimentacaoCaixa
+} from '../../domain/entities/caixa'
 import type { Cartao } from '../../domain/entities/cartao'
 import type { Categoria } from '../../domain/entities/categoria'
 import type { Despesa, FormaPagamento, TipoDespesa } from '../../domain/entities/despesa'
@@ -294,5 +300,57 @@ export function mapTag(row: TagRow): Tag {
     id: row.id,
     nome: row.nome,
     createdAt: row.created_at
+  }
+}
+
+// ────── Caixa ────────────────────────────────────────────────────
+
+export type CaixaConfigRow = {
+  id: number
+  saldo_inicial_centavos: number
+  data_inicio: string
+  created_at: string
+  updated_at: string
+}
+
+export function mapCaixaConfig(row: CaixaConfigRow): CaixaConfig {
+  return {
+    id: row.id,
+    saldoInicialCentavos: row.saldo_inicial_centavos,
+    dataInicio: row.data_inicio,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at
+  }
+}
+
+export type MovimentacaoCaixaRow = {
+  id: number
+  direcao: DirecaoMovimentacaoCaixa
+  origem: OrigemMovimentacaoCaixa
+  valor_centavos: number
+  data_movimentacao: string
+  descricao: string | null
+  recebimento_id: number | null
+  fatura_id: number | null
+  pagamento_parcial_id: number | null
+  parcela_id: number | null
+  created_at: string
+  updated_at: string
+}
+
+export function mapMovimentacaoCaixa(row: MovimentacaoCaixaRow): MovimentacaoCaixa {
+  return {
+    id: row.id,
+    direcao: row.direcao,
+    origem: row.origem,
+    valorCentavos: row.valor_centavos,
+    dataMovimentacao: row.data_movimentacao,
+    descricao: row.descricao,
+    recebimentoId: row.recebimento_id,
+    faturaId: row.fatura_id,
+    pagamentoParcialId: row.pagamento_parcial_id,
+    parcelaId: row.parcela_id,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at
   }
 }

@@ -34,6 +34,7 @@ import { registerRecebimentoHandlers } from './ipc/recebimento-handlers'
 import { registerVisaoMensalHandlers } from './ipc/visao-mensal-handlers'
 import { registerRelatorioHandlers } from './ipc/relatorio-handlers'
 import { registerOrcamentoHandlers } from './ipc/orcamento-handlers'
+import { registerCaixaHandlers } from './ipc/caixa-handlers'
 import { registerConfigHandlers } from './ipc/config-handlers'
 import { registerSimulacaoHandlers } from './ipc/simulacao-handlers'
 import { registerAppHandlers } from './ipc/app-handlers'
@@ -43,6 +44,7 @@ import { verificarAvisos } from './avisos'
 import { executarManutencaoPeriodica } from './manutencao'
 import { ehNavegacaoInterna, urlExternaPermitida } from './navegacao'
 import {
+  CAIXA_IPC_CHANNELS,
   CARTAO_IPC_CHANNELS,
   CATEGORIA_IPC_CHANNELS,
   DADOS_IPC_CHANNELS,
@@ -201,6 +203,7 @@ function reregistrarHandlersDeDados(database: Database): void {
     VISAO_MENSAL_IPC_CHANNELS,
     RELATORIO_IPC_CHANNELS,
     ORCAMENTO_IPC_CHANNELS,
+    CAIXA_IPC_CHANNELS,
     DADOS_IPC_CHANNELS
   ]
   for (const grupo of grupos) {
@@ -216,6 +219,7 @@ function reregistrarHandlersDeDados(database: Database): void {
   registerVisaoMensalHandlers(database, ipcMain)
   registerRelatorioHandlers(database, ipcMain)
   registerOrcamentoHandlers(database, ipcMain)
+  registerCaixaHandlers(database, ipcMain)
   registerDadosHandlers(database, ipcMain, janelaAtual)
 }
 

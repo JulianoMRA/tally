@@ -133,6 +133,33 @@ const pagamentoParcialRowSchema = z.looseObject({
   updated_at: timestampSchema
 })
 
+// Tabelas da migration 0016 (RN-11 — Caixa).
+// `saldo_inicial_centavos` aceita inteiro negativo (marco de ativação em conta
+// no vermelho). Já `movimentacao_caixa.valor_centavos` exige positivo (> 0),
+// preservando o invariante de que o sinal vem da `direcao`.
+const caixaConfigRowSchema = z.looseObject({
+  id: z.literal(1),
+  saldo_inicial_centavos: z.number().int(),
+  data_inicio: dataIsoSchema,
+  created_at: timestampSchema,
+  updated_at: timestampSchema
+})
+
+const movimentacaoCaixaRowSchema = z.looseObject({
+  id: idSchema,
+  direcao: z.enum(['Entrada', 'Saida']),
+  origem: z.enum(['Manual', 'Ajuste', 'Recebimento', 'Fatura', 'PagamentoParcial', 'Despesa']),
+  valor_centavos: z.number().int().positive(),
+  data_movimentacao: dataIsoSchema,
+  descricao: z.string().nullable(),
+  recebimento_id: idSchema.nullable(),
+  fatura_id: idSchema.nullable(),
+  pagamento_parcial_id: idSchema.nullable(),
+  parcela_id: idSchema.nullable(),
+  created_at: timestampSchema,
+  updated_at: timestampSchema
+})
+
 export const exportPayloadSchema = z.object({
   formatVersion: z.literal(1),
   exportedAt: z.string(),
@@ -154,7 +181,10 @@ export const exportPayloadSchema = z.object({
     tag: z.array(tagRowSchema).default([]),
     despesa_tag: z.array(despesaTagRowSchema).default([]),
     // Tabela da migration 0015 (RN-10). Mesmo `default([])`, pelo mesmo motivo.
-    pagamento_parcial: z.array(pagamentoParcialRowSchema).default([])
+    pagamento_parcial: z.array(pagamentoParcialRowSchema).default([]),
+    // Tabelas da migration 0016 (RN-11). Mesmo `default([])` para compatibilidade retroativa.
+    caixa_config: z.array(caixaConfigRowSchema).default([]),
+    movimentacao_caixa: z.array(movimentacaoCaixaRowSchema).default([])
   })
 })
 

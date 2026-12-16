@@ -156,7 +156,7 @@ describe('0015_pagamento_parcial', () => {
 
     const resultado = runMigrations(db)
 
-    expect(resultado.applied).toEqual(['0015_pagamento_parcial'])
+    expect(resultado.applied).toContain('0015_pagamento_parcial')
     const fatura = db
       .prepare('SELECT mes_referencia, status FROM fatura WHERE id = ?')
       .get(faturaId) as { mes_referencia: string; status: string }
