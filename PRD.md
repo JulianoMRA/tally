@@ -310,6 +310,8 @@ prevista; entram no escopo quando forem priorizadas.
 
   **Com pagamento parcial (RN-10), o hero e o card de faturas mostram quanto cada fatura pesa no mês**: o que falta pagar dela (RN-08). A fatia "Faturas" do hero soma esses valores, e a nota dela ganha "R$ X já pagos", espelho de "R$ X já na conta" das entradas; o texto de apoio troca "Saídas contam integralmente" por "descontados os pagamentos parciais". No card, a linha da fatura mostra o que falta pagar, com "de R$ total" embaixo, e as linhas voltam a somar a fatia do hero. O aviso de prazo é o da tela de Faturas (RF-FAT-06): fatura `Fechada` coberta pelos pagamentos não avisa vencimento. O pagamento parcial não é registrado aqui — só na tela de Faturas (RF-FAT-07).
 
+  **Com o Caixa ativo (RN-11), a aba Mês exibe um indicador compacto logo abaixo do hero**, sem alterar a RN-08 nem as fatias do `SaldoHero`: mostra **"Em caixa hoje"** em `tnum` (negativo em tom de despesa), a nota secundária **"Previsto no fim do mês: R$ Z"** apenas quando o mês exibido é o corrente e o botão **"Ver extrato"** navegando para `/caixa`. Quando o Caixa não está ativo, nada é renderizado na Visão mensal. A exportação CSV (RF-EXP-01) e a impressão em PDF (RF-EXP-02) permanecem inalteradas.
+
 - **RF-VIS-03** — Navegação entre meses (anterior/próximo) e seletor direto de mês/ano.
 - **RF-VIS-04** — Projeção: visualizar mês futuro com parcelas e assinaturas ativas já calculadas e recebimentos recorrentes esperados.
 - **RF-VIS-05** — Comparativo: visualizar últimos 6 ou 12 meses com gráfico de evolução de entradas, gastos e saldo.
@@ -377,9 +379,9 @@ porque, até aqui, testar uma hipótese exigia criar uma despesa falsa e apagá-
 depois — o que mexe em fatura, parcela e no ciclo da RN-06 para uma pergunta que
 não é sobre dado real.
 
-- **RF-SIM-01** — **Área isolada de hipóteses.** Tela que calcula o efeito de gastos e entradas hipotéticos sobre o saldo de um mês **sem criar despesa, parcela, fatura, renda ou recebimento**. Nada do que é digitado aqui entra na RN-08, no ranking de categorias, no orçamento, na exportação ou em qualquer relatório. Os únicos canais IPC que a tela usa são `simulacao:obter`, `simulacao:salvar` e o `visao-mensal:detalhar` — este último só de leitura, para conhecer a sobra projetada do mês.
+- **RF-SIM-01** — **Área isolada de hipóteses.** Tela que calcula o efeito de gastos e entradas hipotéticos sobre o saldo de um mês **sem criar despesa, parcela, fatura, renda, recebimento ou movimentação de Caixa**. Nada do que é digitado aqui entra na RN-08, na RN-11, no ranking de categorias, no orçamento, na exportação ou em qualquer relatório. Os únicos canais IPC que a tela usa são `simulacao:obter`, `simulacao:salvar`, `visao-mensal:detalhar` e `caixa:obter-resumo` — os dois últimos só de leitura, para conhecer a sobra projetada do mês ou o saldo real em conta hoje.
 - **RF-SIM-02** — **Uma lista por mês.** Seletor de mês igual ao da Visão mensal, abrindo no mês corrente. Simular outubro não altera setembro; cada mês nasce vazio.
-- **RF-SIM-03** — **Ponto de partida em dois modos**, alternáveis sem perder a lista de hipóteses. **Saldo do mês** (padrão): a sobra projetada daquele mês pela RN-08, o mesmo número do hero da Visão mensal. **Valor que eu digito**: um valor informado pelo usuário, que cobre "tenho 200 na conta hoje" — o app acompanha fluxo mensal e **não tem saldo bancário no modelo**, então esse número não é derivável de nada que ele guarda. O valor digitado é preservado ao voltar para o modo saldo do mês.
+- **RF-SIM-03** — **Ponto de partida em dois modos (ou três com o Caixa ativo)**, alternáveis sem perder a lista de hipóteses. **Saldo do mês** (padrão): a sobra projetada daquele mês pela RN-08, o mesmo número do hero da Visão mensal. **Saldo do caixa** (disponível quando o Caixa está ativo, RN-11): o saldo real em conta hoje (`saldoHojeCentavos`, independente do mês exibido), aceitando valor negativo como base; se um `simulacoes.json` já salvo tiver `modo: 'caixa'` mas o Caixa não estiver ativo (por exemplo, após restaurar um backup anterior à ativação), a tela aplica fallback seguro para `R$ 0,00` com aviso curto, atalho para `/caixa` e opções para trocar de modo, sem quebrar nem perder as hipóteses. **Valor que eu digito**: valor livre informado pelo usuário (útil quando o Caixa está inativo ou para testar cenários independentes), preservado ao alternar entre todos os modos.
 - **RF-SIM-04** — **Hipótese.** Cada linha tem descrição, valor unitário, tipo (sai ou entra), repetições (1 a 99, para "100 por fim de semana" caber em uma linha) e um estado ligado/desligado. **Desligar tira a linha da conta sem tirar da lista** — é o que permite comparar cenários sem redigitar. Todos os campos são editáveis na própria linha, e o total do topo se move junto. Valor negativo é recusado: quem dá o sinal é o tipo. Teto de 50 hipóteses por mês.
 - **RF-SIM-05** — **Resultado ao vivo.** Sem botão de calcular. O saldo simulado aparece em corpo display, negativo em destaque, com a composição em três parcelas: ponto de partida, entradas simuladas e saídas simuladas. O rótulo é sempre **simulado**, nunca "projetado" ou "previsto", que no resto do app significam dado real ainda não realizado.
 - **RF-SIM-06** — **Persistência fora do banco.** A simulação vive num `simulacoes.json` no `userData`, com arquivo próprio — não o `settings.json`, cujo schema invalida o arquivo inteiro quando um campo tem tipo errado e levaria tema, pasta de backups e retenção junto. Não consome migration e não entra no export/import de dados nem no CSV do mês: é rascunho, não dado financeiro. Arquivo ausente, ilegível ou inválido devolve simulação vazia e nunca impede o boot; a validação é **mês a mês**, então um mês corrompido é descartado sozinho.
@@ -645,12 +647,14 @@ O total é quanto foi comprado, e não muda com pagamento. O que falta pagar é 
 
 O efeito de cada hipótese é `valor × repetições`. Hipótese desligada não entra
 em nenhum dos dois totais. O ponto de partida pode ser negativo — é resultado de
-cálculo (a sobra projetada da RN-08 ou um valor digitado) e o mês pode estar no
-vermelho; o valor de uma hipótese, não, porque valor monetário negativo não é
-representável no projeto e o sinal vem do tipo.
+cálculo (a sobra projetada da RN-08, o saldo real do Caixa da RN-11 ou um valor
+digitado) e o mês ou a conta podem estar no vermelho; o valor de uma hipótese,
+não, porque valor monetário negativo não é representável no projeto e o sinal
+vem do tipo.
 
 **Esta regra não alimenta nenhuma outra.** Ela lê a RN-08 quando o ponto de
-partida é o saldo do mês, e nada mais no app lê o resultado dela.
+partida é o saldo do mês e a RN-11 quando o ponto de partida é o saldo do caixa,
+e nada mais no app lê o resultado dela.
 
 ### RN-10 — Valor a pagar da fatura (pagamento parcial)
 
@@ -728,7 +732,7 @@ Fluxos críticos cobertos:
 - Cadastrar gasto fora de cartão (Pix/Débito/Dinheiro)
 - Cadastrar e marcar recebimento de renda (recorrente + avulso)
 - Visão mensal consolidada
-- Caixa: ativação com saldo inicial, integração com Pix/fatura/pagamento parcial, saldo corrido no extrato, movimentação manual, conciliação, exclusão manual, atalho "Ver origem", estorno ao reabrir fatura e lançamento agendado (RF-CAI-01..05, RN-11)
+- Caixa: ativação com saldo inicial, integração com Pix/fatura/pagamento parcial, saldo corrido no extrato, movimentação manual, conciliação, exclusão manual, atalho "Ver origem", estorno ao reabrir fatura, lançamento agendado, indicador compacto na Visão mensal ("Ver extrato") e ponto de partida "Saldo do caixa" na Simulação (RF-CAI-01..05, RF-VIS-02, RF-SIM-03, RN-11)
 - Navegação entre meses com projeção (RF-VIS-04)
 - Relatórios e gráficos (RF-VIS-05, RF-VIS-06)
 
