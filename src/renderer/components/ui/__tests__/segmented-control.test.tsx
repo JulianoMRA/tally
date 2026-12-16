@@ -56,6 +56,21 @@ describe('SegmentedControl', () => {
     expect(screen.getByRole('radio', { name: 'Assinaturas' }).tabIndex).toBe(-1)
   })
 
+  it('mantém a primeira opção alcançável por Tab quando o valor atual não está entre as opções', () => {
+    render(
+      <SegmentedControl
+        opcoes={OPCOES}
+        valor={'indisponivel' as never}
+        onChange={vi.fn()}
+        label="Filtro"
+      />
+    )
+
+    expect(screen.getByRole('radio', { name: 'Todas' }).tabIndex).toBe(0)
+    expect(screen.getByRole('radio', { name: 'Todas' }).getAttribute('aria-checked')).toBe('false')
+    expect(screen.getByRole('radio', { name: 'Parceladas' }).tabIndex).toBe(-1)
+  })
+
   it('navega com as setas e circula nas pontas', async () => {
     const user = userEvent.setup()
     const onChange = vi.fn()

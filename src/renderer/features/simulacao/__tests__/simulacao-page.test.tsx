@@ -2,12 +2,50 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, cleanup, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import type { SimulacaoDoMes } from '@domain/entities/simulacao'
+import type { ResumoCaixa } from '@shared/ipc/caixa'
 import { SIMULACAO_VAZIA } from '@shared/ipc/simulacao'
 import { ToastProvider } from '../../../components/ui'
 import SimulacaoPage from '../SimulacaoPage'
 
 const SALDO_DO_MES_CENTAVOS = 20000
+
+function LocationProbe() {
+  const loc = useLocation()
+  return <div data-testid="location">{loc.pathname}</div>
+}
+
+function resumoCaixaAtivo(saldoHojeCentavos = 124050): Extract<ResumoCaixa, { ativo: true }> {
+  return {
+    ativo: true,
+    config: {
+      id: 1,
+      saldoInicialCentavos: saldoHojeCentavos,
+      dataInicio: '2026-12-01',
+      createdAt: '2026-12-01T00:00:00Z',
+      updatedAt: '2026-12-01T00:00:00Z'
+    },
+    saldoHojeCentavos,
+    agendadoLiquidoCentavos: 0,
+    saldoAposAgendadosCentavos: saldoHojeCentavos,
+    qtdAgendadas: 0,
+    projecaoMes: {
+      mesReferencia: '2026-12',
+      agendadoNoMesCentavos: 0,
+      qtdAgendadasNoMes: 0,
+      recebimentosEsperadosCentavos: 0,
+      qtdRecebimentosEsperados: 0,
+      faturasPendentesCentavos: 0,
+      qtdFaturasPendentes: 0,
+      saidasForaCartaoPendentesCentavos: 0,
+      qtdSaidasPendentes: 0,
+      aindaVaiEntrarCentavos: 0,
+      aindaFaltaPagarCentavos: 0,
+      saldoPrevistoFimDoMesCentavos: saldoHojeCentavos
+    }
+  }
+}
 
 function detalheDoMes(saldoProjetadoCentavos = SALDO_DO_MES_CENTAVOS) {
   return {
@@ -30,7 +68,10 @@ function detalheDoMes(saldoProjetadoCentavos = SALDO_DO_MES_CENTAVOS) {
  * para poderem ser afirmados como NUNCA chamados: é a contrapartida unitária da
  * promessa da tela — simular não cria despesa, renda nem recebimento.
  */
-function instalarApiMock(simulacaoInicial: SimulacaoDoMes = SIMULACAO_VAZIA) {
+function instalarApiMock(
+  simulacaoInicial: SimulacaoDoMes = SIMULACAO_VAZIA,
+  resumoCaixa: ResumoCaixa = { ativo: false }
+) {
   const api = {
     simulacao: {
       obter: vi.fn().mockResolvedValue(simulacaoInicial),
@@ -38,6 +79,13 @@ function instalarApiMock(simulacaoInicial: SimulacaoDoMes = SIMULACAO_VAZIA) {
     },
     visaoMensal: {
       detalhar: vi.fn().mockResolvedValue(detalheDoMes())
+    },
+    caixa: {
+      obterResumo: vi.fn().mockResolvedValue(resumoCaixa),
+      ativar: vi.fn(),
+      registrarManual: vi.fn(),
+      conciliar: vi.fn(),
+      excluirManual: vi.fn()
     },
     despesa: {
       criarUnicaForaCartao: vi.fn(),
@@ -58,9 +106,14 @@ function instalarApiMock(simulacaoInicial: SimulacaoDoMes = SIMULACAO_VAZIA) {
 
 function renderPagina() {
   return render(
-    <ToastProvider>
-      <SimulacaoPage />
-    </ToastProvider>
+    <MemoryRouter initialEntries={['/simulacao']}>
+      <ToastProvider>
+        <Routes>
+          <Route path="/simulacao" element={<SimulacaoPage />} />
+          <Route path="*" element={<LocationProbe />} />
+        </Routes>
+      </ToastProvider>
+    </MemoryRouter>
   )
 }
 
@@ -313,5 +366,163 @@ describe('SimulacaoPage', () => {
 
     await waitFor(() => expect(saldoSimulado()).toMatch(/R\$\s*200,00/))
     expect(screen.queryByLabelText('Descrição da hipótese')).toBeNull()
+  })
+
+  describe('ponto de partida "Saldo do caixa" (R16, RF-SIM-03)', () => {
+    it('omite "Saldo do caixa" quando o Caixa está inativo', async () => {
+      instalarApiMock(SIMULACAO_VAZIA, { ativo: false })
+      renderPagina()
+
+      await screen.findByRole('heading', { name: 'Ponto de partida' })
+
+      expect(screen.getByRole('radio', { name: 'Saldo do mês' })).toBeTruthy()
+      expect(screen.getByRole('radio', { name: 'Valor que eu digito' })).toBeTruthy()
+      expect(screen.queryByRole('radio', { name: 'Saldo do caixa' })).toBeNull()
+    })
+
+    it('oferece 3 modos com Caixa ativo e usa saldoHojeCentavos na conta ao vivo', async () => {
+      const usuario = userEvent.setup()
+      const api = instalarApiMock(SIMULACAO_VAZIA, resumoCaixaAtivo(124050))
+      renderPagina()
+
+      const opcaoCaixa = await screen.findByRole('radio', { name: 'Saldo do caixa' })
+      await usuario.click(opcaoCaixa)
+
+      await waitFor(() => expect(saldoSimulado()).toMatch(/^R\$\s*1\.240,50$/))
+      expect(screen.getByText('saldo em conta hoje (Caixa)')).toBeTruthy()
+      expect(screen.getByText(/saldo real em conta hoje/i)).toBeTruthy()
+
+      await adicionarHipotese(usuario, 'Viagem', '240,50')
+      await waitFor(() => expect(saldoSimulado()).toMatch(/^R\$\s*1\.000,00$/))
+
+      // Apenas leitura no Caixa — nunca escreve nada
+      expect(api.caixa.obterResumo).toHaveBeenCalled()
+      expect(api.caixa.ativar).not.toHaveBeenCalled()
+      expect(api.caixa.registrarManual).not.toHaveBeenCalled()
+      expect(api.caixa.conciliar).not.toHaveBeenCalled()
+      expect(api.caixa.excluirManual).not.toHaveBeenCalled()
+    })
+
+    it('aceita saldo negativo vindo do Caixa como ponto de partida', async () => {
+      instalarApiMock(
+        { base: { modo: 'caixa', valorManualCentavos: 0 }, itens: [] },
+        resumoCaixaAtivo(-18500)
+      )
+      renderPagina()
+
+      await waitFor(() => expect(saldoSimulado()).toMatch(/^-R\$\s*185,00$/))
+    })
+
+    it('preserva valorManualCentavos e hipóteses ao alternar entre mes, caixa e manual', async () => {
+      const usuario = userEvent.setup()
+      instalarApiMock(SIMULACAO_VAZIA, resumoCaixaAtivo(50000))
+      renderPagina()
+
+      await screen.findByRole('radio', { name: 'Saldo do caixa' })
+      await adicionarHipotese(usuario, 'Cinema', '100,00')
+
+      await usuario.click(screen.getByRole('radio', { name: 'Valor que eu digito' }))
+      const campo = await screen.findByLabelText('Tenho na conta')
+      await usuario.clear(campo)
+      await usuario.type(campo, '800,00')
+      await waitFor(() => expect(saldoSimulado()).toMatch(/^R\$\s*700,00$/))
+
+      await usuario.click(screen.getByRole('radio', { name: 'Saldo do caixa' }))
+      await waitFor(() => expect(saldoSimulado()).toMatch(/^R\$\s*400,00$/))
+
+      await usuario.click(screen.getByRole('radio', { name: 'Saldo do mês' }))
+      await waitFor(() => expect(saldoSimulado()).toMatch(/^R\$\s*100,00$/))
+
+      await usuario.click(screen.getByRole('radio', { name: 'Valor que eu digito' }))
+      await waitFor(() => expect(saldoSimulado()).toMatch(/^R\$\s*700,00$/))
+      expect((screen.getByLabelText('Tenho na conta') as HTMLInputElement).value).toBe('800,00')
+      expect(screen.getByText(/independente da sobra do mês e do saldo do Caixa/i)).toBeTruthy()
+      expect((screen.getByLabelText('Descrição da hipótese') as HTMLInputElement).value).toBe(
+        'Cinema'
+      )
+    })
+
+    it('permite trocar para modo manual direto do aviso de fallback preservando valorManualCentavos e hipóteses', async () => {
+      const usuario = userEvent.setup()
+      instalarApiMock(
+        {
+          base: { modo: 'caixa', valorManualCentavos: 30000 },
+          itens: [
+            {
+              id: 'h1',
+              descricao: 'Curso',
+              valorCentavos: 10000,
+              repeticoes: 1,
+              tipo: 'saida',
+              ativo: true
+            }
+          ]
+        },
+        { ativo: false }
+      )
+      renderPagina()
+
+      await usuario.click(await screen.findByRole('button', { name: 'Digitar valor' }))
+
+      // 300,00 (manual preservado) - 100,00 (hipótese preservada) = 200,00
+      await waitFor(() => expect(saldoSimulado()).toMatch(/^R\$\s*200,00$/))
+      expect((screen.getByLabelText('Tenho na conta') as HTMLInputElement).value).toBe('300,00')
+      expect((screen.getByLabelText('Descrição da hipótese') as HTMLInputElement).value).toBe(
+        'Curso'
+      )
+    })
+
+    it('trata fallback seguro quando simulacoes.json tem modo caixa mas o Caixa está inativo', async () => {
+      const usuario = userEvent.setup()
+      instalarApiMock(
+        {
+          base: { modo: 'caixa', valorManualCentavos: 30000 },
+          itens: [
+            {
+              id: 'h1',
+              descricao: 'Curso',
+              valorCentavos: 10000,
+              repeticoes: 1,
+              tipo: 'saida',
+              ativo: true
+            }
+          ]
+        },
+        { ativo: false }
+      )
+      renderPagina()
+
+      // Fallback para base 0: 0 - 100 = -100, preservando a hipótese
+      await waitFor(() => expect(saldoSimulado()).toMatch(/^-R\$\s*100,00$/))
+      expect(screen.getByText(/o Caixa não está ativo/i)).toBeTruthy()
+      expect(screen.getByText('Caixa inativo — base zerada')).toBeTruthy()
+      expect((screen.getByLabelText('Descrição da hipótese') as HTMLInputElement).value).toBe(
+        'Curso'
+      )
+
+      // Trocar para saldo do mês recupera o cálculo sem perder hipóteses
+      await usuario.click(screen.getByRole('button', { name: 'Usar saldo do mês' }))
+      await waitFor(() => expect(saldoSimulado()).toMatch(/^R\$\s*100,00$/))
+      expect(screen.queryByText(/o Caixa não está ativo/i)).toBeNull()
+      expect((screen.getByLabelText('Descrição da hipótese') as HTMLInputElement).value).toBe(
+        'Curso'
+      )
+    })
+
+    it('oferece atalho para /caixa no aviso de fallback com Caixa inativo', async () => {
+      const usuario = userEvent.setup()
+      instalarApiMock(
+        {
+          base: { modo: 'caixa', valorManualCentavos: 0 },
+          itens: []
+        },
+        { ativo: false }
+      )
+      renderPagina()
+
+      await usuario.click(await screen.findByRole('button', { name: 'Ativar Caixa' }))
+
+      expect(screen.getByTestId('location').textContent).toBe('/caixa')
+    })
   })
 })

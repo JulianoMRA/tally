@@ -28,7 +28,7 @@ export const itemSimulacaoSchema = z.object({
 })
 
 export const baseSimulacaoSchema = z.object({
-  modo: z.enum(['mes', 'manual']),
+  modo: z.enum(['mes', 'caixa', 'manual']),
   valorManualCentavos: z.number().int().min(0, 'Valor não pode ser negativo')
 })
 
@@ -67,7 +67,9 @@ export type SimulacaoApi = {
 export { SIMULACAO_IPC_CHANNELS } from './channels'
 
 export type {
+  BaseSimulacao,
   ItemSimulacao,
+  ModoBaseSimulacao,
   SimulacaoDoMes,
   TipoItemSimulacao
 } from '../../domain/entities/simulacao'

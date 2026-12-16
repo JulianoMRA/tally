@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import type { ItemSimulacao, ModoBaseSimulacao } from '@domain/entities/simulacao'
-import { calcularSimulacao } from '@domain/services/calcular-simulacao'
+import { calcularSimulacao, resolverBaseSimulacao } from '@domain/services/calcular-simulacao'
 import { MAX_DESCRICAO_SIMULACAO, MAX_ITENS_SIMULACAO } from '@shared/ipc/simulacao'
 import { PageContainer } from '../../components/layout/PageContainer'
 import { PageHead } from '../../components/layout/PageHead'
@@ -17,6 +18,7 @@ import {
   Table,
   type OpcaoSegmentada
 } from '../../components/ui'
+import { useResumoCaixa } from '../../hooks/use-caixa-ativo'
 import { centavosParaReais, ehValorValido, parseCentavos } from '../../lib/dinheiro'
 import { formatBRL } from '../../lib/format-brl'
 import { formatarMesCurto } from '../../lib/formatar-mes'
@@ -27,7 +29,13 @@ import { SaldoSimuladoHero } from './SaldoSimuladoHero'
 import { useSimulacao } from './hooks/use-simulacao'
 import styles from './simulacao.module.css'
 
-const MODOS: readonly OpcaoSegmentada<ModoBaseSimulacao>[] = [
+const MODOS_COM_CAIXA: readonly OpcaoSegmentada<ModoBaseSimulacao>[] = [
+  { valor: 'mes', rotulo: 'Saldo do mês' },
+  { valor: 'caixa', rotulo: 'Saldo do caixa' },
+  { valor: 'manual', rotulo: 'Valor que eu digito' }
+]
+
+const MODOS_SEM_CAIXA: readonly OpcaoSegmentada<ModoBaseSimulacao>[] = [
   { valor: 'mes', rotulo: 'Saldo do mês' },
   { valor: 'manual', rotulo: 'Valor que eu digito' }
 ]
@@ -86,15 +94,18 @@ function CampoBaseManual({
  * Simulação (RF-SIM): calculadora de hipóteses sobre o saldo de um mês.
  *
  * A tela não escreve nada no banco. Os únicos canais que ela usa são
- * `simulacao:obter` e `simulacao:salvar`, que gravam num JSON próprio, mais o
- * `visao-mensal:detalhar` — de leitura — para saber a sobra projetada do mês
- * quando a base é o saldo. Nenhuma despesa, parcela, fatura ou recebimento é
- * criada, alterada ou apagada aqui.
+ * `simulacao:obter` e `simulacao:salvar`, que gravam num JSON próprio, mais
+ * `visao-mensal:detalhar` e `caixa:obter-resumo` — ambos só de leitura — para
+ * conhecer a sobra projetada do mês ou o saldo real em conta hoje. Nenhuma
+ * despesa, parcela, fatura, recebimento ou movimentação de Caixa é criada,
+ * alterada ou apagada aqui.
  */
 export default function SimulacaoPage() {
+  const navigate = useNavigate()
   const [mes, setMes] = useState(mesAtualReferencia())
   const { simulacao, atualizar, carregando, erro } = useSimulacao(mes)
   const { detalhe, loading: carregandoMes } = useVisaoMensal(mes)
+  const { resumo: resumoCaixa, carregando: carregandoCaixa } = useResumoCaixa()
   const [confirmandoLimpeza, setConfirmandoLimpeza] = useState(false)
 
   const [descricao, setDescricao] = useState('')
@@ -103,8 +114,13 @@ export default function SimulacaoPage() {
   const [repeticoes, setRepeticoes] = useState('1')
 
   const saldoDoMesCentavos = detalhe?.totais.saldoProjetadoCentavos ?? 0
-  const baseCentavos =
-    simulacao.base.modo === 'mes' ? saldoDoMesCentavos : simulacao.base.valorManualCentavos
+  const saldoCaixaHojeCentavos = resumoCaixa.ativo ? resumoCaixa.saldoHojeCentavos : null
+  const { baseCentavos, caixaIndisponivel } = resolverBaseSimulacao(simulacao.base, {
+    saldoDoMesCentavos,
+    saldoCaixaHojeCentavos
+  })
+  const mostrarFallbackCaixa = caixaIndisponivel && !carregandoCaixa
+  const opcoesModo = resumoCaixa.ativo ? MODOS_COM_CAIXA : MODOS_SEM_CAIXA
 
   const resultado = useMemo(
     () => calcularSimulacao(baseCentavos, simulacao.itens),
@@ -162,7 +178,11 @@ export default function SimulacaoPage() {
   const origemBase =
     simulacao.base.modo === 'mes'
       ? `sobra projetada de ${formatarMesCurto(mes)}`
-      : 'valor informado por você'
+      : simulacao.base.modo === 'caixa'
+        ? mostrarFallbackCaixa
+          ? 'Caixa inativo — base zerada'
+          : 'saldo em conta hoje (Caixa)'
+        : 'valor informado por você'
 
   return (
     <PageContainer>
@@ -201,7 +221,7 @@ export default function SimulacaoPage() {
           <Panel title="Ponto de partida">
             <div className={styles.base}>
               <SegmentedControl
-                opcoes={MODOS}
+                opcoes={opcoesModo}
                 valor={simulacao.base.modo}
                 onChange={definirModo}
                 label="De onde a simulação parte"
@@ -215,6 +235,42 @@ export default function SimulacaoPage() {
                   é a sobra projetada de {formatarMesCurto(mes)} — o mesmo número da Visão mensal,
                   com o que já está cadastrado.
                 </p>
+              ) : simulacao.base.modo === 'caixa' ? (
+                mostrarFallbackCaixa ? (
+                  <div className={styles.baseAvisoCaixa} role="status">
+                    <p className={styles.baseAvisoTexto}>
+                      Esta simulação usava o <strong>Saldo do caixa</strong>, mas o Caixa não está
+                      ativo. Calculando a partir de <strong className="tnum">{formatBRL(0)}</strong>{' '}
+                      — suas hipóteses foram preservadas.
+                    </p>
+                    <div className={styles.baseAvisoAcoes}>
+                      <Button variant="secondary" size="sm" onClick={() => navigate('/caixa')}>
+                        Ativar Caixa
+                      </Button>
+                      <Button variant="ghost" size="sm" onClick={() => definirModo('mes')}>
+                        Usar saldo do mês
+                      </Button>
+                      <Button variant="ghost" size="sm" onClick={() => definirModo('manual')}>
+                        Digitar valor
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  <p className={styles.baseNota}>
+                    <strong
+                      className={`${
+                        resumoCaixa.ativo && resumoCaixa.saldoHojeCentavos < 0
+                          ? styles.baseValorNegativo
+                          : ''
+                      } tnum`}
+                    >
+                      {carregandoCaixa || !resumoCaixa.ativo
+                        ? '…'
+                        : formatBRL(resumoCaixa.saldoHojeCentavos)}
+                    </strong>{' '}
+                    é o saldo real em conta hoje, vindo do Caixa — independente do mês exibido.
+                  </p>
+                )
               ) : (
                 <>
                   <CampoBaseManual
@@ -222,8 +278,9 @@ export default function SimulacaoPage() {
                     onChange={definirValorManual}
                   />
                   <p className={styles.baseNota}>
-                    O app não sabe quanto há na sua conta hoje — ele acompanha o fluxo do mês, não o
-                    saldo bancário. Por isso este número é digitado.
+                    {resumoCaixa.ativo
+                      ? 'Valor livre informado por você — independente da sobra do mês e do saldo do Caixa.'
+                      : 'O app não sabe quanto há na sua conta hoje — ele acompanha o fluxo do mês, não o saldo bancário. Por isso este número é digitado.'}
                   </p>
                 </>
               )}
