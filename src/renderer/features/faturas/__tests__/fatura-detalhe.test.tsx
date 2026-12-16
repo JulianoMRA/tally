@@ -1020,5 +1020,54 @@ describe('FaturaDetalhe — pagamento parcial', () => {
       const texto = screen.getByRole('dialog', { name: 'Reabrir fatura?' }).textContent
       expect(texto).not.toMatch(/parciais/)
     })
+
+    it('com Caixa ativo, repassa movimentarCaixa ao pagar fatura e ao registrar parcial', async () => {
+      const pagar = vi.fn().mockResolvedValue({
+        ...detalhe({ kind: 'Fechada' }).fatura,
+        status: { kind: 'Paga', pagaEm: '2026-09-29' }
+      })
+      const registrarPagamentoParcial = vi.fn().mockResolvedValue(pagamento())
+      renderizarCom(comParciais({ kind: 'Fechada' }, []), {
+        fatura: { pagar, registrarPagamentoParcial },
+        caixa: {
+          obterResumo: vi.fn().mockResolvedValue({
+            ativo: true,
+            config: {
+              id: 1,
+              saldoInicialCentavos: 100_000,
+              dataInicio: '2026-09-01',
+              createdAt: '',
+              updatedAt: ''
+            }
+          })
+        }
+      })
+      const usuario = userEvent.setup({ delay: null })
+
+      // 1) Pagamento parcial com checkbox desmarcado
+      await usuario.click(screen.getByRole('button', { name: 'Registrar pagamento parcial' }))
+      const dialogoParcial = screen.getByRole('dialog', { name: 'Registrar pagamento parcial' })
+      const checkboxParcial = await within(dialogoParcial).findByLabelText('Movimentar o caixa')
+      await usuario.type(within(dialogoParcial).getByLabelText('Valor (R$)'), '200,00')
+      await usuario.click(checkboxParcial)
+      await usuario.click(
+        within(dialogoParcial).getByRole('button', { name: 'Registrar pagamento' })
+      )
+
+      expect(registrarPagamentoParcial).toHaveBeenCalledWith({
+        faturaId: 10,
+        valorCentavos: 20_000,
+        dataPagamento: '2026-09-29',
+        movimentarCaixa: false
+      })
+
+      // 2) Quitação da fatura com checkbox desmarcado
+      await usuario.click(screen.getByRole('button', { name: 'Marcar como paga' }))
+      const dialogoPagar = screen.getByRole('dialog', { name: 'Marcar fatura como paga' })
+      await usuario.click(within(dialogoPagar).getByLabelText('Movimentar o caixa'))
+      await usuario.click(within(dialogoPagar).getByRole('button', { name: 'Confirmar pagamento' }))
+
+      expect(pagar).toHaveBeenCalledWith(10, '2026-09-29', false)
+    })
   })
 })

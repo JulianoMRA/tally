@@ -49,7 +49,9 @@ export function importarLinhas(db: Database, linhas: LinhaImportacao[]): Resulta
           categoriaId: resolver(categorias, 'categoria', item.categoriaNome, numeroNoArquivo),
           formaPagamento: item.formaPagamento,
           valorCentavos: item.valorCentavos,
-          dataCompra: item.data
+          dataCompra: item.data,
+          // Decisão L (R9): importação CSV não altera o Caixa nem marca pago.
+          jaPago: false
         })
         return
       case 'unicaCredito':
@@ -98,7 +100,9 @@ export function importarLinhas(db: Database, linhas: LinhaImportacao[]): Resulta
           descricao: item.nome,
           valorCentavos: item.valorCentavos,
           dataEsperada: item.dataEsperada,
-          dataRecebida: item.dataRecebida ?? undefined
+          dataRecebida: item.dataRecebida ?? undefined,
+          // Decisão L (R9): importação CSV não altera o Caixa.
+          movimentarCaixa: false
         })
         return
     }

@@ -67,6 +67,7 @@ import { useOcorrencias } from './hooks/use-ocorrencias'
 import { useSaidas } from './hooks/use-saidas'
 import styles from './saidas.module.css'
 import { useCargaAuxiliar } from '../../hooks/use-carga-auxiliar'
+import { useCaixaAtivo } from '../../hooks/use-caixa-ativo'
 
 type UltimaRegistrada = {
   descricao: string
@@ -136,6 +137,7 @@ export default function SaidasPage() {
   const [confirmacao, setConfirmacao] = useState<Confirmacao | null>(null)
   const toast = useToast()
   const navigate = useNavigate()
+  const caixa = useCaixaAtivo()
 
   useCargaAuxiliar(
     () => window.api.cartao.list({ incluirArquivados: true }),
@@ -920,6 +922,7 @@ export default function SaidasPage() {
             cartoes={cartoesAtivos}
             categorias={categoriasAtivas}
             preenchimento={preenchimento ?? undefined}
+            caixaAtivo={caixa.ativo}
             onSalvarUnica={handleSalvarUnica}
             onSalvarUnicaForaCartao={handleSalvarUnicaForaCartao}
             onSalvarParcelada={handleSalvarParcelada}

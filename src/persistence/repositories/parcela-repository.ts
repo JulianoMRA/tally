@@ -1,7 +1,9 @@
 import type { Database } from '../database'
-import type { Parcela } from '../../domain/entities/parcela'
+import type { FormaPagamento } from '../../domain/entities/despesa'
+import type { Parcela, StatusParcela } from '../../domain/entities/parcela'
 import type { Fatura } from '../../domain/entities/fatura'
 import type { Repository } from './types'
+import { CaixaRepository } from './caixa-repository'
 import { selecionarParcelasParaAdiantar } from '../../domain/services/adiantar-parcelas'
 import { mesReferenciaParaData } from '../../domain/services/mes-referencia'
 import {
@@ -17,16 +19,20 @@ export type CriarParcelaInput = {
   total: number | null
   valorCentavos: number
   dataReferencia: string
+  status?: StatusParcela
+  dataPagamento?: string | null
 }
 
 export class ParcelaRepository implements Repository {
   constructor(public readonly db: Database) {}
 
   criar(input: CriarParcelaInput): Parcela {
+    const status: StatusParcela = input.status ?? 'Pendente'
+    const dataPagamento = input.dataPagamento ?? null
     const info = this.db
       .prepare(
-        `INSERT INTO parcela (despesa_id, fatura_id, numero, total, valor_centavos, data_referencia)
-         VALUES (?, ?, ?, ?, ?, ?)`
+        `INSERT INTO parcela (despesa_id, fatura_id, numero, total, valor_centavos, data_referencia, status, data_pagamento)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .run(
         input.despesaId,
@@ -34,7 +40,9 @@ export class ParcelaRepository implements Repository {
         input.numero,
         input.total,
         input.valorCentavos,
-        input.dataReferencia
+        input.dataReferencia,
+        status,
+        dataPagamento
       )
     const row = this.db
       .prepare('SELECT * FROM parcela WHERE id = ?')
@@ -205,7 +213,9 @@ export class ParcelaRepository implements Repository {
   }
 
   /**
-   * RF-DES-21 — marca uma ocorrência sem fatura como paga.
+   * RF-DES-21 — marca uma ocorrência sem fatura como paga e, se a forma de
+   * pagamento for Pix ou Débito com Caixa ativo, registra a saída no Caixa na
+   * mesma transação (Dinheiro não movimenta o Caixa — decisão D).
    *
    * A elegibilidade vive no domain (`podeMarcarOcorrenciaPaga`); aqui fica só a
    * escrita. Parcela COM fatura é recusada: quem a marca é o pagamento da
@@ -213,53 +223,75 @@ export class ParcelaRepository implements Repository {
    * dentro.
    */
   marcarPaga(parcelaId: number, dataPagamento: string): Parcela {
-    const parcela = this.buscarOuFalhar(parcelaId)
-    const permitido = podeMarcarOcorrenciaPaga(parcela)
-    if (!permitido.ok) {
-      throw new Error(
-        permitido.motivo === 'pertence-a-fatura'
-          ? `Parcela #${parcelaId} pertence a uma fatura; marque a fatura como paga.`
-          : `Parcela #${parcelaId} já está paga.`
-      )
-    }
+    return this.db.transaction(() => {
+      const parcela = this.buscarOuFalhar(parcelaId)
+      const permitido = podeMarcarOcorrenciaPaga(parcela)
+      if (!permitido.ok) {
+        throw new Error(
+          permitido.motivo === 'pertence-a-fatura'
+            ? `Parcela #${parcelaId} pertence a uma fatura; marque a fatura como paga.`
+            : `Parcela #${parcelaId} já está paga.`
+        )
+      }
 
-    this.db
-      .prepare(
-        `UPDATE parcela
-         SET status = 'Paga', data_pagamento = ?, updated_at = datetime('now')
-         WHERE id = ?`
-      )
-      .run(dataPagamento, parcelaId)
+      this.db
+        .prepare(
+          `UPDATE parcela
+           SET status = 'Paga', data_pagamento = ?, updated_at = datetime('now')
+           WHERE id = ?`
+        )
+        .run(dataPagamento, parcelaId)
 
-    return this.buscarOuFalhar(parcelaId)
+      const despesaRow = this.db
+        .prepare('SELECT forma_pagamento FROM despesa WHERE id = ?')
+        .get(parcela.despesaId) as { forma_pagamento: FormaPagamento } | undefined
+
+      if (
+        despesaRow &&
+        (despesaRow.forma_pagamento === 'Pix' || despesaRow.forma_pagamento === 'Debito')
+      ) {
+        new CaixaRepository(this.db).registrarParcela({
+          parcelaId,
+          valorCentavos: parcela.valorCentavos,
+          dataMovimentacao: dataPagamento
+        })
+      }
+
+      return this.buscarOuFalhar(parcelaId)
+    })()
   }
 
   /**
-   * RF-DES-21 — devolve a ocorrência a Pendente.
+   * RF-DES-21 — devolve a ocorrência a Pendente e estorna eventual saída
+   * vinculada no Caixa na mesma transação.
    *
    * `data_pagamento` volta a NULL, e não fica como resíduo: parcela Pendente
    * com data de pagamento seria um estado que nada mais no app produz, e que
    * uma leitura futura teria de aprender a ignorar.
    */
   desmarcarPaga(parcelaId: number): Parcela {
-    const parcela = this.buscarOuFalhar(parcelaId)
-    const permitido = podeDesmarcarOcorrenciaPaga(parcela)
-    if (!permitido.ok) {
-      throw new Error(
-        permitido.motivo === 'pertence-a-fatura'
-          ? `Parcela #${parcelaId} pertence a uma fatura; reabra a fatura para desfazer o pagamento.`
-          : `Parcela #${parcelaId} já está pendente.`
-      )
-    }
+    return this.db.transaction(() => {
+      const parcela = this.buscarOuFalhar(parcelaId)
+      const permitido = podeDesmarcarOcorrenciaPaga(parcela)
+      if (!permitido.ok) {
+        throw new Error(
+          permitido.motivo === 'pertence-a-fatura'
+            ? `Parcela #${parcelaId} pertence a uma fatura; reabra a fatura para desfazer o pagamento.`
+            : `Parcela #${parcelaId} já está pendente.`
+        )
+      }
 
-    this.db
-      .prepare(
-        `UPDATE parcela
-         SET status = 'Pendente', data_pagamento = NULL, updated_at = datetime('now')
-         WHERE id = ?`
-      )
-      .run(parcelaId)
+      new CaixaRepository(this.db).removerPorParcela(parcelaId)
 
-    return this.buscarOuFalhar(parcelaId)
+      this.db
+        .prepare(
+          `UPDATE parcela
+           SET status = 'Pendente', data_pagamento = NULL, updated_at = datetime('now')
+           WHERE id = ?`
+        )
+        .run(parcelaId)
+
+      return this.buscarOuFalhar(parcelaId)
+    })()
   }
 }

@@ -4,6 +4,7 @@ import type { PagamentoParcial } from '../../../src/domain/entities/pagamento-pa
 import type { Database } from '../../../src/persistence/database'
 import { openInMemoryDatabase } from '../../../src/persistence/database'
 import { runMigrations } from '../../../src/persistence/migrations/runner'
+import { CaixaRepository } from '../../../src/persistence/repositories/caixa-repository'
 import { DespesaRepository } from '../../../src/persistence/repositories/despesa-repository'
 import { FaturaRepository } from '../../../src/persistence/repositories/fatura-repository'
 import {
@@ -13,12 +14,12 @@ import {
 } from '../../../src/shared/ipc/fatura'
 import { registerFaturaHandlers } from '../fatura-handlers'
 
-type Handler = (evento: unknown, payload: unknown) => unknown
+type Handler = (evento: unknown, ...args: unknown[]) => unknown
 
 /** `ipcMain` falso, o mesmo de `despesa-handlers-ocorrencia.test.ts`. */
 function ipcMainFalso(): {
   ipcMain: IpcMain
-  invocar: (canal: string, payload?: unknown) => unknown
+  invocar: (canal: string, ...args: unknown[]) => unknown
 } {
   const handlers = new Map<string, Handler>()
   const ipcMain = {
@@ -27,10 +28,10 @@ function ipcMainFalso(): {
 
   return {
     ipcMain,
-    invocar: (canal, payload) => {
+    invocar: (canal, ...args) => {
       const handler = handlers.get(canal)
       if (!handler) throw new Error(`Canal nao registrado: ${canal}`)
-      return handler({}, payload)
+      return handler({}, ...args)
     }
   }
 }
@@ -530,6 +531,100 @@ describe('pagamento parcial (RN-10)', () => {
         pagoParcialCentavos: 20000,
         restanteCentavos: 60000
       })
+    })
+  })
+})
+
+describe('fatura-handlers — integração com o Caixa (R7)', () => {
+  let db: Database
+  let ipc: ReturnType<typeof ipcMainFalso>
+  let caixaRepo: CaixaRepository
+  let repo: DespesaRepository
+  let faturaRepo: FaturaRepository
+  let cartaoId: number
+  let categoriaId: number
+
+  beforeEach(() => {
+    db = openInMemoryDatabase()
+    runMigrations(db)
+    ipc = ipcMainFalso()
+    registerFaturaHandlers(db, ipc.ipcMain)
+    caixaRepo = new CaixaRepository(db)
+    repo = new DespesaRepository(db)
+    faturaRepo = new FaturaRepository(db)
+    caixaRepo.ativar({ saldoInicialCentavos: 100_000, dataInicio: '2026-12-01' })
+
+    cartaoId = Number(
+      db
+        .prepare(
+          "INSERT INTO cartao (nome, dia_fechamento, dia_vencimento, cor) VALUES ('Inter', 5, 12, '#f70')"
+        )
+        .run().lastInsertRowid
+    )
+    categoriaId = Number(
+      db.prepare("INSERT INTO categoria (nome, cor) VALUES ('Casa', '#aaa')").run().lastInsertRowid
+    )
+  })
+
+  function comprarFechada(valorCentavos: number) {
+    const { fatura } = repo.criarUnicaCredito({
+      descricao: 'Compra',
+      categoriaId,
+      cartaoId,
+      valorCentavos,
+      dataCompra: '2026-12-02'
+    })
+    faturaRepo.fechar(fatura.id)
+    return fatura
+  }
+
+  it('fatura:pagar aceita 2 argumentos (compatibilidade) e movimenta o Caixa por padrão', () => {
+    const fatura = comprarFechada(40_000)
+
+    ipc.invocar(FATURA_IPC_CHANNELS.pagar, fatura.id, '2026-12-12')
+
+    expect(caixaRepo.obterResumo('2026-12-16')).toMatchObject({
+      ativo: true,
+      saldoHojeCentavos: 60_000
+    })
+  })
+
+  it('fatura:pagar aceita 3º argumento movimentarCaixa: false sem mover o Caixa', () => {
+    const fatura = comprarFechada(40_000)
+
+    ipc.invocar(FATURA_IPC_CHANNELS.pagar, fatura.id, '2026-12-12', false)
+
+    expect(caixaRepo.obterResumo('2026-12-16')).toMatchObject({
+      ativo: true,
+      saldoHojeCentavos: 100_000
+    })
+  })
+
+  it('fatura:pagar rejeita movimentarCaixa inválido no schema Zod', () => {
+    const fatura = comprarFechada(40_000)
+
+    expect(() => ipc.invocar(FATURA_IPC_CHANNELS.pagar, fatura.id, '2026-12-12', 'nao')).toThrow()
+  })
+
+  it('registrarPagamentoParcial repassa movimentarCaixa: false sem mover o Caixa', () => {
+    const { fatura } = repo.criarUnicaCredito({
+      descricao: 'Compra',
+      categoriaId,
+      cartaoId,
+      valorCentavos: 50_000,
+      dataCompra: '2026-12-02'
+    })
+
+    ipc.invocar(FATURA_IPC_CHANNELS.registrarPagamentoParcial, {
+      faturaId: fatura.id,
+      valorCentavos: 20_000,
+      dataPagamento: '2026-12-06',
+      movimentarCaixa: false
+    })
+
+    expect(caixaRepo.obterResumo('2026-12-16')).toMatchObject({
+      ativo: true,
+      saldoHojeCentavos: 100_000
     })
   })
 })

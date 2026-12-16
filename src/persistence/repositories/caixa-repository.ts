@@ -20,7 +20,7 @@ import type {
   MovimentacaoCaixaDetalhada,
   ResumoCaixa
 } from '../../shared/ipc/caixa'
-import { SQL_FATURA_VISIVEL } from './fatura-repository'
+import { SQL_FATURA_VISIVEL } from './fatura-visivel'
 import {
   mapCaixaConfig,
   mapMovimentacaoCaixa,

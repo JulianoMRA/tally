@@ -51,7 +51,8 @@ export const despesaUnicaForaCartaoInputSchema = z.object({
     .number({ message: 'Valor é obrigatório' })
     .int()
     .min(1, 'Valor deve ser maior que zero'),
-  dataCompra: dataIsoSchema
+  dataCompra: dataIsoSchema,
+  jaPago: z.boolean().optional()
 })
 
 export type DespesaUnicaForaCartaoInput = z.infer<typeof despesaUnicaForaCartaoInputSchema>

@@ -6,6 +6,7 @@ import type {
   RecebimentoComContexto
 } from '../../shared/ipc/recebimento'
 import type { Repository } from './types'
+import { CaixaRepository } from './caixa-repository'
 import { mapRecebimento, type RecebimentoRow } from './row-mappers'
 
 export type CriarRecebimentoInput = {
@@ -60,13 +61,25 @@ export class RecebimentoRepository implements Repository {
    * nenhum. Fonte de renda agora existe so para entrada constante.
    */
   criarAvulso(input: CriarRecebimentoAvulsoInput): Recebimento {
-    return this.criar({
-      rendaId: null,
-      descricao: input.descricao,
-      valorCentavos: input.valorCentavos,
-      dataEsperada: input.dataEsperada,
-      dataRecebida: input.dataRecebida ?? null
-    })
+    return this.db.transaction(() => {
+      const recebimento = this.criar({
+        rendaId: null,
+        descricao: input.descricao,
+        valorCentavos: input.valorCentavos,
+        dataEsperada: input.dataEsperada,
+        dataRecebida: input.dataRecebida ?? null
+      })
+
+      if (recebimento.dataRecebida !== null && input.movimentarCaixa !== false) {
+        new CaixaRepository(this.db).sincronizarRecebimento({
+          recebimentoId: recebimento.id,
+          valorCentavos: recebimento.valorCentavos,
+          dataMovimentacao: recebimento.dataRecebida
+        })
+      }
+
+      return recebimento
+    })()
   }
 
   listar(input?: ListarRecebimentosInput): RecebimentoComContexto[] {
@@ -105,18 +118,33 @@ export class RecebimentoRepository implements Repository {
     }))
   }
 
-  marcarRecebido(recebimentoId: number, dataRecebida: string): Recebimento {
-    const info = this.db
-      .prepare(
-        `UPDATE recebimento
-         SET status = 'Recebido', data_recebida = ?, updated_at = CURRENT_TIMESTAMP
-         WHERE id = ?`
-      )
-      .run(dataRecebida, recebimentoId)
-    if (info.changes === 0) throw new Error(`Recebimento #${recebimentoId} não encontrado`)
-    const recebimento = this.findById(recebimentoId)
-    if (!recebimento) throw new Error(`Falha ao recuperar recebimento #${recebimentoId}`)
-    return recebimento
+  marcarRecebido(
+    recebimentoId: number,
+    dataRecebida: string,
+    movimentarCaixa?: boolean
+  ): Recebimento {
+    return this.db.transaction(() => {
+      const info = this.db
+        .prepare(
+          `UPDATE recebimento
+           SET status = 'Recebido', data_recebida = ?, updated_at = CURRENT_TIMESTAMP
+           WHERE id = ?`
+        )
+        .run(dataRecebida, recebimentoId)
+      if (info.changes === 0) throw new Error(`Recebimento #${recebimentoId} não encontrado`)
+      const recebimento = this.findById(recebimentoId)
+      if (!recebimento) throw new Error(`Falha ao recuperar recebimento #${recebimentoId}`)
+
+      if (movimentarCaixa !== false) {
+        new CaixaRepository(this.db).sincronizarRecebimento({
+          recebimentoId: recebimento.id,
+          valorCentavos: recebimento.valorCentavos,
+          dataMovimentacao: dataRecebida
+        })
+      }
+
+      return recebimento
+    })()
   }
 
   /**
@@ -132,6 +160,7 @@ export class RecebimentoRepository implements Repository {
     valorCentavos: number
     dataEsperada: string
     dataRecebida?: string | null
+    movimentarCaixa?: boolean
   }): Recebimento {
     const existente = this.findById(input.recebimentoId)
     if (!existente) throw new Error(`Recebimento #${input.recebimentoId} nao encontrado`)
@@ -145,38 +174,50 @@ export class RecebimentoRepository implements Repository {
     }
 
     const status: StatusRecebimento = input.dataRecebida ? 'Recebido' : 'Esperado'
-    this.db
-      .prepare(
-        `UPDATE recebimento
-         SET descricao = ?, valor_centavos = ?, data_esperada = ?, data_recebida = ?,
-             status = ?, updated_at = CURRENT_TIMESTAMP
-         WHERE id = ?`
-      )
-      .run(
-        input.descricao,
-        input.valorCentavos,
-        input.dataEsperada,
-        input.dataRecebida ?? null,
-        status,
-        input.recebimentoId
-      )
+    return this.db.transaction(() => {
+      this.db
+        .prepare(
+          `UPDATE recebimento
+           SET descricao = ?, valor_centavos = ?, data_esperada = ?, data_recebida = ?,
+               status = ?, updated_at = CURRENT_TIMESTAMP
+           WHERE id = ?`
+        )
+        .run(
+          input.descricao,
+          input.valorCentavos,
+          input.dataEsperada,
+          input.dataRecebida ?? null,
+          status,
+          input.recebimentoId
+        )
 
-    const atualizado = this.findById(input.recebimentoId)
-    if (!atualizado) throw new Error(`Falha ao recuperar recebimento #${input.recebimentoId}`)
-    return atualizado
+      const caixaRepo = new CaixaRepository(this.db)
+      if (!input.dataRecebida || input.movimentarCaixa === false) {
+        caixaRepo.removerPorRecebimento(input.recebimentoId)
+      } else {
+        caixaRepo.sincronizarRecebimento({
+          recebimentoId: input.recebimentoId,
+          valorCentavos: input.valorCentavos,
+          dataMovimentacao: input.dataRecebida
+        })
+      }
+
+      const atualizado = this.findById(input.recebimentoId)
+      if (!atualizado) throw new Error(`Falha ao recuperar recebimento #${input.recebimentoId}`)
+      return atualizado
+    })()
   }
 
   /**
-   * Exclui o recebimento.
-   *
-   * Antes isto tambem apagava a `renda` Avulsa quando ela ficava sem
-   * recebimentos — limpeza que existia porque `criarAvulsoCompleto` criava a
-   * fonte implicitamente. Desde a 0011 avulsa nao tem fonte, entao nao ha
-   * orfa possivel e a transacao inteira deixou de ser necessaria.
+   * Exclui o recebimento e estorna sua eventual movimentação no Caixa na mesma
+   * transação (obrigatório antes do DELETE por causa do ON DELETE RESTRICT).
    */
   excluir(recebimentoId: number): void {
-    const info = this.db.prepare('DELETE FROM recebimento WHERE id = ?').run(recebimentoId)
-    if (info.changes === 0) throw new Error(`Recebimento #${recebimentoId} não encontrado`)
+    this.db.transaction(() => {
+      new CaixaRepository(this.db).removerPorRecebimento(recebimentoId)
+      const info = this.db.prepare('DELETE FROM recebimento WHERE id = ?').run(recebimentoId)
+      if (info.changes === 0) throw new Error(`Recebimento #${recebimentoId} não encontrado`)
+    })()
   }
 
   totaisPorMes(mesReferencia: string): {

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { RecebimentoComContexto } from '@shared/ipc/recebimento'
 import { hojeIsoLocal } from '@shared/datas-locais'
 import { Button, Field, Input, SidePanel } from '../../components/ui'
+import { useMovimentarCaixa } from '../../hooks/use-caixa-ativo'
 import { centavosParaReais, ehValorValido, parseCentavos } from '../../lib/dinheiro'
 import styles from './rendas.module.css'
 
@@ -10,6 +11,7 @@ export type DadosAvulso = {
   valorCentavos: number
   dataEsperada: string
   dataRecebida?: string
+  movimentarCaixa?: boolean
 }
 
 type Props = {
@@ -17,6 +19,8 @@ type Props = {
   onCancelar: () => void
   /** Quando presente, o painel edita esta entrada em vez de criar uma nova. */
   inicial?: RecebimentoComContexto
+  /** Data de ativação do Caixa (YYYY-MM-DD); ausente/nulo quando o Caixa está inativo. */
+  caixaDataInicio?: string | null
 }
 
 /**
@@ -31,7 +35,7 @@ type Props = {
  * Duplica-lo custaria mais uma copia do par regex/parse de valor, que ja tem
  * copias demais no renderer.
  */
-export function AvulsoPanel({ onConfirmar, onCancelar, inicial }: Props) {
+export function AvulsoPanel({ onConfirmar, onCancelar, inicial, caixaDataInicio }: Props) {
   const ehEdicao = inicial !== undefined
 
   const [descricao, setDescricao] = useState(inicial?.nome ?? '')
@@ -43,6 +47,8 @@ export function AvulsoPanel({ onConfirmar, onCancelar, inicial }: Props) {
   const [dataRecebida, setDataRecebida] = useState(inicial?.dataRecebida ?? hojeIsoLocal())
   const [loading, setLoading] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
+  const caixa = useMovimentarCaixa(caixaDataInicio, dataRecebida)
+  const mostrarMovimentarCaixa = caixa.ativo && jaRecebido && Boolean(dataRecebida)
 
   async function handleConfirmar() {
     if (!descricao.trim()) {
@@ -65,7 +71,8 @@ export function AvulsoPanel({ onConfirmar, onCancelar, inicial }: Props) {
         descricao: descricao.trim(),
         valorCentavos: centavos,
         dataEsperada,
-        dataRecebida: jaRecebido ? dataRecebida : undefined
+        dataRecebida: jaRecebido ? dataRecebida : undefined,
+        ...(mostrarMovimentarCaixa ? { movimentarCaixa: caixa.movimentarCaixa } : {})
       })
     } catch (e) {
       setErro(e instanceof Error ? e.message : 'Erro ao salvar recebimento.')
@@ -138,6 +145,20 @@ export function AvulsoPanel({ onConfirmar, onCancelar, inicial }: Props) {
             onChange={(e) => setDataRecebida(e.target.value)}
           />
         </Field>
+      )}
+
+      {mostrarMovimentarCaixa && (
+        <div className={styles.caixaOpcao}>
+          <label className={styles.checkboxLabel}>
+            <input
+              type="checkbox"
+              checked={caixa.movimentarCaixa}
+              onChange={(e) => caixa.setMovimentarCaixa(e.target.checked)}
+            />
+            Movimentar o caixa
+          </label>
+          {caixa.notaAnterior && <p className={styles.caixaNota}>{caixa.notaAnterior}</p>}
+        </div>
       )}
 
       {erro && <p className={styles.erro}>{erro}</p>}

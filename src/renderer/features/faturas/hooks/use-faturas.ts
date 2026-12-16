@@ -35,8 +35,12 @@ export function useCicloFatura(onSucesso: (fatura: Fatura) => void) {
     return executar(faturaId, () => window.api.fatura.fechar(faturaId))
   }
 
-  function pagar(faturaId: number, dataPagamento: string) {
-    return executar(faturaId, () => window.api.fatura.pagar(faturaId, dataPagamento))
+  function pagar(faturaId: number, dataPagamento: string, movimentarCaixa?: boolean) {
+    return executar(faturaId, () =>
+      movimentarCaixa === undefined
+        ? window.api.fatura.pagar(faturaId, dataPagamento)
+        : window.api.fatura.pagar(faturaId, dataPagamento, movimentarCaixa)
+    )
   }
 
   function reabrir(faturaId: number) {

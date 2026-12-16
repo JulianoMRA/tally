@@ -139,6 +139,17 @@ describe('despesaUnicaForaCartaoInputSchema', () => {
       despesaUnicaForaCartaoInputSchema.parse({ ...foraCartao, formaPagamento: 'Credito' })
     ).toThrow()
   })
+
+  it('aceita jaPago opcional (boolean) e rejeita não booleano', () => {
+    expect(despesaUnicaForaCartaoInputSchema.parse(foraCartao)).toEqual(foraCartao)
+    expect(despesaUnicaForaCartaoInputSchema.parse({ ...foraCartao, jaPago: true })).toEqual({
+      ...foraCartao,
+      jaPago: true
+    })
+    expect(() =>
+      despesaUnicaForaCartaoInputSchema.parse({ ...foraCartao, jaPago: 'sim' })
+    ).toThrow()
+  })
 })
 
 describe('atualizarDespesaInputSchema', () => {

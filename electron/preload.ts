@@ -223,8 +223,8 @@ contextBridge.exposeInMainWorld('api', {
     detalharComParcelas: (faturaId: number) =>
       ipcRenderer.invoke(FATURA_IPC_CHANNELS.detalharComParcelas, faturaId),
     fechar: (faturaId: number) => ipcRenderer.invoke(FATURA_IPC_CHANNELS.fechar, faturaId),
-    pagar: (faturaId: number, dataPagamento: string) =>
-      ipcRenderer.invoke(FATURA_IPC_CHANNELS.pagar, faturaId, dataPagamento),
+    pagar: (faturaId: number, dataPagamento: string, movimentarCaixa?: boolean) =>
+      ipcRenderer.invoke(FATURA_IPC_CHANNELS.pagar, faturaId, dataPagamento, movimentarCaixa),
     reabrir: (faturaId: number) => ipcRenderer.invoke(FATURA_IPC_CHANNELS.reabrir, faturaId),
     registrarPagamentoParcial: (input: RegistrarPagamentoParcialInput) =>
       ipcRenderer.invoke(FATURA_IPC_CHANNELS.registrarPagamentoParcial, input),

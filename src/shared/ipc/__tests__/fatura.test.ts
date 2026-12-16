@@ -1,5 +1,9 @@
 import { describe, it, expect } from 'vitest'
-import { excluirPagamentoParcialInputSchema, registrarPagamentoParcialInputSchema } from '../fatura'
+import {
+  excluirPagamentoParcialInputSchema,
+  pagarFaturaInputSchema,
+  registrarPagamentoParcialInputSchema
+} from '../fatura'
 
 const pagamento = { faturaId: 1, valorCentavos: 20000, dataPagamento: '2026-10-10' }
 
@@ -58,6 +62,38 @@ describe('registrarPagamentoParcialInputSchema', () => {
     ['ausente', undefined]
   ])('rejeita faturaId %s', (_caso, faturaId) => {
     expect(() => registrarPagamentoParcialInputSchema.parse({ ...pagamento, faturaId })).toThrow()
+  })
+
+  it('aceita movimentarCaixa opcional (boolean) e rejeita não booleano', () => {
+    expect(
+      registrarPagamentoParcialInputSchema.parse({ ...pagamento, movimentarCaixa: false })
+    ).toEqual({ ...pagamento, movimentarCaixa: false })
+    expect(() =>
+      registrarPagamentoParcialInputSchema.parse({ ...pagamento, movimentarCaixa: 'nao' })
+    ).toThrow()
+  })
+})
+
+describe('pagarFaturaInputSchema', () => {
+  it('aceita movimentarCaixa opcional e rejeita valor não booleano', () => {
+    expect(pagarFaturaInputSchema.parse({ faturaId: 1, dataPagamento: '2026-10-12' })).toEqual({
+      faturaId: 1,
+      dataPagamento: '2026-10-12'
+    })
+    expect(
+      pagarFaturaInputSchema.parse({
+        faturaId: 1,
+        dataPagamento: '2026-10-12',
+        movimentarCaixa: false
+      })
+    ).toEqual({ faturaId: 1, dataPagamento: '2026-10-12', movimentarCaixa: false })
+    expect(() =>
+      pagarFaturaInputSchema.parse({
+        faturaId: 1,
+        dataPagamento: '2026-10-12',
+        movimentarCaixa: 1
+      })
+    ).toThrow()
   })
 })
 

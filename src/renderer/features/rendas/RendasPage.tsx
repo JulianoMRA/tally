@@ -35,6 +35,7 @@ import {
 } from './descrever-recebimento'
 import { useEvolucaoSaldo } from '../relatorios/hooks/use-evolucao-saldo'
 import { hojeIsoLocal } from '@shared/datas-locais'
+import { useCaixaAtivo } from '../../hooks/use-caixa-ativo'
 import { AvulsoPanel, type DadosAvulso } from './AvulsoPanel'
 import styles from './rendas.module.css'
 
@@ -110,12 +111,14 @@ function AbaRecebimentos({
   const [acaoErro, setAcaoErro] = useState<string | null>(null)
   const [alvoEditar, setAlvoEditar] = useState<RecebimentoComContexto | null>(null)
   const [alvoExcluir, setAlvoExcluir] = useState<RecebimentoComContexto | null>(null)
+  const caixa = useCaixaAtivo()
 
-  async function handleMarcarRecebido(dataRecebida: string) {
+  async function handleMarcarRecebido(dataRecebida: string, movimentarCaixa?: boolean) {
     if (!alvoMarcar) return
     await window.api.recebimento.marcarRecebido({
       recebimentoId: alvoMarcar.id,
-      dataRecebida
+      dataRecebida,
+      ...(movimentarCaixa !== undefined ? { movimentarCaixa } : {})
     })
     setAlvoMarcar(null)
     await recarregar()
@@ -287,18 +290,24 @@ function AbaRecebimentos({
         <MarcarRecebidoModal
           descricao={alvoMarcar.nome}
           valorReais={formatBRL(alvoMarcar.valorCentavos)}
+          caixaDataInicio={caixa.dataInicio}
           onConfirmar={handleMarcarRecebido}
           onCancelar={() => setAlvoMarcar(null)}
         />
       )}
 
       {novoAvulsoAberto && (
-        <AvulsoPanel onConfirmar={handleCriarAvulso} onCancelar={onFecharNovoAvulso} />
+        <AvulsoPanel
+          caixaDataInicio={caixa.dataInicio}
+          onConfirmar={handleCriarAvulso}
+          onCancelar={onFecharNovoAvulso}
+        />
       )}
 
       {alvoEditar && (
         <AvulsoPanel
           inicial={alvoEditar}
+          caixaDataInicio={caixa.dataInicio}
           onConfirmar={handleEditarAvulso}
           onCancelar={() => setAlvoEditar(null)}
         />

@@ -196,4 +196,49 @@ describe('RegistrarPagamentoParcialModal', () => {
     expect(onCancelar).toHaveBeenCalledTimes(1)
     expect(onConfirmar).not.toHaveBeenCalled()
   })
+
+  describe('integração com o Caixa (R7)', () => {
+    it('sem Caixa ativo, não exibe checkbox "Movimentar o caixa"', () => {
+      renderizar()
+
+      expect(screen.queryByLabelText('Movimentar o caixa')).toBeNull()
+    })
+
+    it('com Caixa ativo, exibe checkbox marcado por padrão e envia movimentarCaixa', async () => {
+      const onConfirmar = renderizar({ caixaDataInicio: '2026-09-10' })
+      const usuario = await digitarValor('200,00')
+
+      const checkbox = screen.getByLabelText('Movimentar o caixa') as HTMLInputElement
+      expect(checkbox.checked).toBe(true)
+
+      await usuario.click(checkbox)
+      await usuario.click(registrar())
+
+      expect(onConfirmar).toHaveBeenCalledWith({
+        valorCentavos: 20_000,
+        dataPagamento: '2026-09-29',
+        movimentarCaixa: false
+      })
+    })
+
+    it('data anterior à ativação do Caixa desmarca automaticamente com nota, ainda marcável à mão', async () => {
+      const onConfirmar = renderizar({ caixaDataInicio: '2026-09-10' })
+      const usuario = await digitarValor('200,00')
+
+      fireEvent.change(data(), { target: { value: '2026-09-05' } })
+
+      const checkbox = screen.getByLabelText('Movimentar o caixa') as HTMLInputElement
+      expect(checkbox.checked).toBe(false)
+      expect(screen.getByText('Data anterior à ativação do Caixa (10/09/2026)')).toBeTruthy()
+
+      await usuario.click(checkbox)
+      await usuario.click(registrar())
+
+      expect(onConfirmar).toHaveBeenCalledWith({
+        valorCentavos: 20_000,
+        dataPagamento: '2026-09-05',
+        movimentarCaixa: true
+      })
+    })
+  })
 })
