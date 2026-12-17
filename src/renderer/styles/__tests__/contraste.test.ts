@@ -110,6 +110,8 @@ const PARES: ReadonlyArray<readonly [string, string, number, string]> = [
   // só existe quando uma despesa é excluída depois do pagamento: a varredura
   // nunca o encontra, então o par é conferido aqui.
   ['--pending', '--bg-elev', 4.5, 'aviso de prazo próximo e de pago a mais sobre card'],
+  ['--ink', '--pending-bg', 4.5, 'texto principal em banner de atenção'],
+  ['--ink-2', '--pending-bg', 4.5, 'texto secundário e ação em banner de atenção'],
   // Fatias são superfície, não texto: o mínimo de componente gráfico é 3:1.
   ['--fatia-entradas', '--forest', 3, 'fatia de entradas na barra do hero'],
   ['--fatia-faturas', '--forest', 3, 'fatia de faturas na barra do hero'],

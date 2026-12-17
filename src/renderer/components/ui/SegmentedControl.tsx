@@ -48,11 +48,14 @@ export function SegmentedControl<T extends string | number>({
 }: SegmentedControlProps<T>) {
   const rootRef = useRef<HTMLDivElement>(null)
   const ehAbas = semantica === 'abas'
+  const indiceAtivo = opcoes.findIndex((o) => o.valor === valor)
+  // Se o valor atual não estiver entre as opções (ex.: modo salvo indisponível),
+  // a primeira opção mantém tabIndex=0 para que o grupo siga acessível por Tab.
+  const indiceTab = indiceAtivo >= 0 ? indiceAtivo : 0
 
   // Setas navegam entre as opções, como manda o padrão de radiogroup/tablist.
   function navegar(e: React.KeyboardEvent<HTMLDivElement>) {
-    const atual = opcoes.findIndex((o) => o.valor === valor)
-    const proximo = indiceDaTecla(e.key, atual, opcoes.length)
+    const proximo = indiceDaTecla(e.key, indiceTab, opcoes.length)
     if (proximo === null) return
     e.preventDefault()
 
@@ -69,7 +72,7 @@ export function SegmentedControl<T extends string | number>({
       className={`${styles.root} ${variante === 'cartoes' ? styles.rootCartoes : ''}`}
       onKeyDown={navegar}
     >
-      {opcoes.map((opcao) => {
+      {opcoes.map((opcao, indice) => {
         const ativa = opcao.valor === valor
         return (
           <button
@@ -80,7 +83,7 @@ export function SegmentedControl<T extends string | number>({
             aria-checked={ehAbas ? undefined : ativa}
             // Roving tabindex: o grupo inteiro é uma parada de Tab, e as setas
             // movem dentro dele.
-            tabIndex={ativa ? 0 : -1}
+            tabIndex={indice === indiceTab ? 0 : -1}
             className={`${styles.opcao} ${variante === 'cartoes' ? styles.cartao : styles[size]} ${ativa ? styles.ativa : ''}`}
             onClick={() => onChange(opcao.valor)}
           >

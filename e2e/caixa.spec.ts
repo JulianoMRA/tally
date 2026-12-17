@@ -32,7 +32,7 @@ function saldoHoje(page: Page) {
   return page.locator('[data-saldo-hoje]')
 }
 
-test.describe('Caixa (RF-CAI-01..05, RN-11)', () => {
+test.describe('Caixa (RF-CAI-01..05, RF-VIS-02, RF-SIM-03, RN-11)', () => {
   test('ativa com saldo inicial, integra Pix/fatura/parcial, confere saldo corrido, lança manual, concilia, exclui manual e estorna ao reabrir fatura', async ({
     app
   }) => {
@@ -226,5 +226,90 @@ test.describe('Caixa (RF-CAI-01..05, RN-11)', () => {
     }
     const linhaAgendada = page.getByRole('row').filter({ hasText: 'Transferência agendada E2E' })
     await expect(linhaAgendada).toContainText('Agendado')
+  })
+
+  test('exibe indicador compacto na Visão mensal, navega via "Ver extrato" e oferece "Saldo do caixa" na Simulação', async ({
+    app
+  }) => {
+    const page = await app.firstWindow()
+    await page.waitForLoadState('domcontentloaded')
+
+    // --- 1. Antes da ativação: zero ruído na Visão mensal e na Simulação ---
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Visão mensal')
+    await expect(page.getByRole('region', { name: 'Em caixa hoje' })).toHaveCount(0)
+
+    await irPara(page, 'Simulação')
+    await expect(page.getByRole('radio', { name: 'Saldo do caixa' })).toHaveCount(0)
+
+    // --- 2. Ativa o Caixa com R$ 1.000,00 e lança entrada manual de R$ 250,00 (-> R$ 1.250,00) ---
+    await irPara(page, 'Caixa')
+    await page.getByLabel(/Saldo atual da conta/).fill('1000,00')
+    await page.getByRole('button', { name: 'Ativar Caixa' }).click()
+    await expect(saldoHoje(page)).toHaveText(/R\$\s*1\.000,00/)
+
+    await page.getByRole('button', { name: 'Nova movimentação' }).click()
+    const modal = page.getByRole('dialog', { name: 'Nova movimentação' })
+    await modal.getByRole('radio', { name: 'Entrada' }).click()
+    await modal.getByLabel(/Descrição/).fill('Depósito F4 E2E')
+    await modal.getByLabel(/Valor \(R\$\)/).fill('250,00')
+    await modal.getByRole('button', { name: 'Registrar movimentação' }).click()
+    await expect(modal).toHaveCount(0)
+    await expect(saldoHoje(page)).toHaveText(/R\$\s*1\.250,00/)
+
+    // --- 3. Visão mensal: indicador compacto no mês corrente, sem previsão em outro mês e navegação via "Ver extrato" ---
+    await irPara(page, 'Visão mensal')
+    const indicador = page.getByRole('region', { name: 'Em caixa hoje' })
+    await expect(indicador).toBeVisible()
+    await expect(indicador.locator('[data-caixa-resumo-saldo]')).toHaveText(/R\$\s*1\.250,00/)
+    await expect(indicador.getByText(/Previsto no fim do mês:/)).toBeVisible()
+
+    // Outro mês mantém "Em caixa hoje", mas omite a previsão do mês corrente
+    await page.getByRole('button', { name: 'Próximo mês' }).click()
+    await expect(indicador).toBeVisible()
+    await expect(indicador.getByText(/Previsto no fim do mês:/)).toHaveCount(0)
+
+    await page.getByRole('button', { name: 'Mês anterior' }).click()
+    await expect(indicador.getByText(/Previsto no fim do mês:/)).toBeVisible()
+
+    await indicador.getByRole('button', { name: 'Ver extrato' }).click()
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Caixa')
+    await expect(saldoHoje(page)).toHaveText(/R\$\s*1\.250,00/)
+
+    // --- 4. Simulação: ponto de partida "Saldo do caixa" com 3 modos e preservação do valor manual ---
+    await irPara(page, 'Simulação')
+    const saldoSimulado = page.locator('[data-saldo-simulado]')
+    await expect(page.getByRole('radio', { name: 'Saldo do mês' })).toBeVisible()
+    await expect(page.getByRole('radio', { name: 'Saldo do caixa' })).toBeVisible()
+    await expect(page.getByRole('radio', { name: 'Valor que eu digito' })).toBeVisible()
+
+    await page.getByRole('radio', { name: 'Saldo do caixa' }).click()
+    await expect(saldoSimulado).toHaveText(/R\$\s*1\.250,00/)
+    await expect(page.getByText('saldo em conta hoje (Caixa)')).toBeVisible()
+
+    const form = page.getByRole('form', { name: 'Nova hipótese' })
+    await form.getByLabel('Descrição').fill('Viagem F4 E2E')
+    await form.getByLabel('Valor').fill('250,00')
+    await form.getByRole('button', { name: 'Adicionar' }).click()
+    await expect(saldoSimulado).toHaveText(/R\$\s*1\.000,00/)
+
+    // Alternar para manual, digitar 500,00, voltar para caixa e conferir preservação
+    await page.getByRole('radio', { name: 'Valor que eu digito' }).click()
+    await page.getByLabel('Tenho na conta').fill('500,00')
+    await expect(saldoSimulado).toHaveText(/R\$\s*250,00/)
+
+    await page.getByRole('radio', { name: 'Saldo do caixa' }).click()
+    await expect(saldoSimulado).toHaveText(/R\$\s*1\.000,00/)
+
+    await page.getByRole('radio', { name: 'Valor que eu digito' }).click()
+    await expect(page.getByLabel('Tenho na conta')).toHaveValue('500,00')
+
+    // Volta para "Saldo do caixa", sai da tela e volta para confirmar persistência em simulacoes.json
+    await page.getByRole('radio', { name: 'Saldo do caixa' }).click()
+    await expect(saldoSimulado).toHaveText(/R\$\s*1\.000,00/)
+
+    await irPara(page, 'Visão mensal')
+    await irPara(page, 'Simulação')
+    await expect(page.getByRole('radio', { name: 'Saldo do caixa' })).toBeChecked()
+    await expect(saldoSimulado).toHaveText(/R\$\s*1\.000,00/)
   })
 })

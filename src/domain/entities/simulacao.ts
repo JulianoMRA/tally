@@ -27,15 +27,14 @@ export type ItemSimulacao = {
 
 /**
  * De onde a simulação parte (RF-SIM-03). `mes` usa a sobra projetada do mês
- * (RN-08), que o app calcula; `manual` usa um valor digitado, porque o Tally
- * não tem saldo de conta — só fluxo mensal — e "tenho 200 na conta hoje" não é
- * derivável de nada que ele guarda.
+ * (RN-08); `caixa` usa o saldo real em conta hoje (RN-11, disponível quando o
+ * Caixa está ativo); `manual` usa um valor digitado livremente pelo usuário.
  */
-export type ModoBaseSimulacao = 'mes' | 'manual'
+export type ModoBaseSimulacao = 'mes' | 'caixa' | 'manual'
 
 export type BaseSimulacao = {
   modo: ModoBaseSimulacao
-  /** Preservado ao alternar para `mes`, para ir e voltar não perder o número digitado. */
+  /** Preservado ao alternar entre `mes`, `caixa` e `manual`, para ir e voltar não perder o número digitado. */
   valorManualCentavos: number
 }
 

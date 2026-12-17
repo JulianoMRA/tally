@@ -151,6 +151,29 @@ describe('simulacoes (rascunho em JSON no userData)', () => {
     })
   })
 
+  it('base caixa sem itens continua gravada e preserva valorManualCentavos no round-trip', () => {
+    salvarSimulacaoDoMes(caminho, MES, {
+      base: { modo: 'caixa', valorManualCentavos: 45000 },
+      itens: []
+    })
+
+    expect(obterSimulacaoDoMes(caminho, MES)).toEqual({
+      base: { modo: 'caixa', valorManualCentavos: 45000 },
+      itens: []
+    })
+  })
+
+  it('grava e le de volta simulacao completa com modo caixa e hipoteses', () => {
+    const s = simulacao({
+      base: { modo: 'caixa', valorManualCentavos: 12000 },
+      itens: [item({ id: 'c1', descricao: 'Reserva', valorCentavos: 5000, repeticoes: 2 })]
+    })
+
+    salvarSimulacaoDoMes(caminho, MES, s)
+
+    expect(obterSimulacaoDoMes(caminho, MES)).toEqual(s)
+  })
+
   it('o estado inicial devolvido e uma copia: mexer nele nao contamina o proximo mes', () => {
     const primeiro = obterSimulacaoDoMes(caminho, MES)
     primeiro.itens.push(item())

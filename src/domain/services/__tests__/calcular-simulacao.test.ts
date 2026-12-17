@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import type { ItemSimulacao } from '../../entities/simulacao'
-import { calcularSimulacao } from '../calcular-simulacao'
+import { calcularSimulacao, resolverBaseSimulacao } from '../calcular-simulacao'
 
 function item(parcial: Partial<ItemSimulacao> = {}): ItemSimulacao {
   return {
@@ -106,5 +106,57 @@ describe('calcularSimulacao (RN-09)', () => {
     calcularSimulacao(1000, itens)
 
     expect(itens).toEqual(copia)
+  })
+})
+
+describe('resolverBaseSimulacao (RF-SIM-03, RN-09)', () => {
+  it('usa o saldo do mês quando o modo é "mes"', () => {
+    expect(
+      resolverBaseSimulacao(
+        { modo: 'mes', valorManualCentavos: 99900 },
+        { saldoDoMesCentavos: 25000, saldoCaixaHojeCentavos: 80000 }
+      )
+    ).toEqual({ baseCentavos: 25000, caixaIndisponivel: false })
+  })
+
+  it('usa o saldo real do Caixa hoje (inclusive negativo ou zero) quando o modo é "caixa" e o Caixa está ativo', () => {
+    expect(
+      resolverBaseSimulacao(
+        { modo: 'caixa', valorManualCentavos: 99900 },
+        { saldoDoMesCentavos: 25000, saldoCaixaHojeCentavos: 124050 }
+      )
+    ).toEqual({ baseCentavos: 124050, caixaIndisponivel: false })
+
+    expect(
+      resolverBaseSimulacao(
+        { modo: 'caixa', valorManualCentavos: 99900 },
+        { saldoDoMesCentavos: 25000, saldoCaixaHojeCentavos: -18500 }
+      )
+    ).toEqual({ baseCentavos: -18500, caixaIndisponivel: false })
+
+    expect(
+      resolverBaseSimulacao(
+        { modo: 'caixa', valorManualCentavos: 99900 },
+        { saldoDoMesCentavos: 25000, saldoCaixaHojeCentavos: 0 }
+      )
+    ).toEqual({ baseCentavos: 0, caixaIndisponivel: false })
+  })
+
+  it('faz fallback seguro para zero e sinaliza caixaIndisponivel quando o modo é "caixa" mas o Caixa está inativo', () => {
+    expect(
+      resolverBaseSimulacao(
+        { modo: 'caixa', valorManualCentavos: 40000 },
+        { saldoDoMesCentavos: 25000, saldoCaixaHojeCentavos: null }
+      )
+    ).toEqual({ baseCentavos: 0, caixaIndisponivel: true })
+  })
+
+  it('usa o valorManualCentavos quando o modo é "manual"', () => {
+    expect(
+      resolverBaseSimulacao(
+        { modo: 'manual', valorManualCentavos: 60000 },
+        { saldoDoMesCentavos: 25000, saldoCaixaHojeCentavos: 80000 }
+      )
+    ).toEqual({ baseCentavos: 60000, caixaIndisponivel: false })
   })
 })

@@ -223,6 +223,65 @@
   color: var(--on-forest-2);
 }
 
+/* Indicador compacto do Caixa na aba Mês (R15, RF-VIS-02). Sem overflow:hidden
+   para que o anel de foco do botão "Ver extrato" nunca seja recortado. */
+.caixaResumo {
+  display: flex;
+  align-items: center;
+  gap: 12px 20px;
+  flex-wrap: wrap;
+  padding: var(--dens-3) 18px;
+  background: var(--bg-elev);
+  border: 1px solid var(--rule);
+  border-radius: var(--r-3);
+  box-shadow: var(--shadow-1);
+}
+
+.caixaResumoPrincipal {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.caixaResumoRotulo {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-1);
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+
+.caixaResumoValor {
+  font-size: var(--text-5);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.caixaResumoNota {
+  margin: 0;
+  font-size: var(--text-2);
+  color: var(--ink-3);
+}
+
+.caixaResumoNotaValor {
+  font-weight: 600;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.caixaResumoValorNegativo {
+  color: var(--expense);
+}
+
+.caixaResumoAcao {
+  margin-left: auto;
+}
+
 /* Agenda — "Ainda vai acontecer" (RF-VIS-07) */
 .agendaLista {
   list-style: none;

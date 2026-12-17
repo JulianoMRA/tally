@@ -165,6 +165,10 @@
   letter-spacing: -0.02em;
 }
 
+.heroFatiaValorNegativo {
+  color: var(--fatia-faturas);
+}
+
 .heroFatiaNota {
   margin: 0;
   font-size: var(--text-2);
@@ -191,6 +195,41 @@
 .baseNota strong {
   color: var(--ink);
   font-weight: 700;
+}
+
+.baseNota strong.baseValorNegativo {
+  color: var(--expense);
+}
+
+.baseAvisoCaixa {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: var(--dens-3) 14px;
+  border-radius: var(--r-2);
+  border: 1px solid var(--pending-border);
+  background: var(--pending-bg);
+  color: var(--ink-2);
+  max-width: 68ch;
+}
+
+.baseAvisoTexto {
+  margin: 0;
+  font-size: var(--text-3);
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+
+.baseAvisoTexto strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.baseAvisoAcoes {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
 /* Formulário de nova hipótese */

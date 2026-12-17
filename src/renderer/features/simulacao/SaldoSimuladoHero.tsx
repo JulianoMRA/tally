@@ -111,13 +111,24 @@ export function SaldoSimuladoHero({
       )}
 
       <dl className={styles.heroComposicao}>
-        {fatias.map((f) => (
-          <div key={f.chave} className={`${styles.heroFatia} ${f.classeBorda}`}>
-            <dt className={styles.heroFatiaRotulo}>{f.rotulo}</dt>
-            <dd className={`${styles.heroFatiaValor} tnum`}>{formatBRL(f.valorCentavos)}</dd>
-            <dd className={styles.heroFatiaNota}>{f.nota}</dd>
-          </div>
-        ))}
+        {fatias.map((f) => {
+          const baseNegativa = f.chave === 'base' && f.valorCentavos < 0
+          return (
+            <div key={f.chave} className={`${styles.heroFatia} ${f.classeBorda}`}>
+              <dt className={styles.heroFatiaRotulo}>{f.rotulo}</dt>
+              <dd
+                className={`${styles.heroFatiaValor} ${
+                  baseNegativa ? styles.heroFatiaValorNegativo : ''
+                } tnum`}
+                data-base-simulada={f.chave === 'base' ? '' : undefined}
+                data-negativo={baseNegativa ? 'true' : undefined}
+              >
+                {formatBRL(f.valorCentavos)}
+              </dd>
+              <dd className={styles.heroFatiaNota}>{f.nota}</dd>
+            </div>
+          )
+        })}
       </dl>
     </section>
   )

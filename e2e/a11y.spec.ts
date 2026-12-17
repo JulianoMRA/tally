@@ -259,4 +259,29 @@ test.describe('Acessibilidade (axe-core) — Caixa ativo', () => {
 
     await varrer(page, 'ConciliarSaldoModal')
   })
+
+  test('Visão mensal com indicador de Caixa ativo: sem violações serious ou critical', async ({
+    app
+  }) => {
+    const { page } = await semear(app)
+    await ativarCaixaNaSemente(page)
+
+    await page.getByRole('link', { name: 'Visão mensal' }).click()
+    await expect(page.getByRole('region', { name: 'Em caixa hoje' })).toBeVisible()
+
+    await varrer(page, 'Visão mensal (Caixa ativo)')
+  })
+
+  test('Simulação com Caixa ativo (modo Saldo do caixa): sem violações serious ou critical', async ({
+    app
+  }) => {
+    const { page } = await semear(app)
+    await ativarCaixaNaSemente(page)
+
+    await page.getByRole('link', { name: 'Simulação' }).click()
+    await page.getByRole('radio', { name: 'Saldo do caixa' }).click()
+    await expect(page.getByText('saldo em conta hoje (Caixa)')).toBeVisible()
+
+    await varrer(page, 'Simulação (Caixa ativo)')
+  })
 })

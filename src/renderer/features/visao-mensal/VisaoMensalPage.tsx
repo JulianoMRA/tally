@@ -26,9 +26,11 @@ import { formatarDataIso } from '../../lib/formatar-data'
 import { mesAtualReferencia } from '../../lib/mes-atual'
 import { pluralizar } from '../../lib/pluralizar'
 import { useOrdenacao } from '../../lib/use-ordenacao'
+import { useResumoCaixa } from '../../hooks/use-caixa-ativo'
 import { useOrcamento } from '../relatorios/hooks/use-orcamento'
 import { useTotaisCategoria } from '../relatorios/hooks/use-totais-categoria'
 import { AgendaPanel } from './AgendaPanel'
+import { CaixaResumoCard } from './CaixaResumoCard'
 import { FaturasCardCompacto } from './FaturasCardCompacto'
 import { montarPizza } from './montar-pizza'
 import { montarRanking } from './montar-ranking'
@@ -72,6 +74,7 @@ export default function VisaoMensalPage() {
   const [mes, setMes] = useState(mesAtualReferencia())
   const [aba, setAba] = useState<Aba>('mes')
   const { detalhe, loading, erro } = useVisaoMensal(mes)
+  const { resumo: resumoCaixa } = useResumoCaixa()
   const { totais: totaisCategoria } = useTotaisCategoria(mes)
   const { progresso: orcamento } = useOrcamento(mes)
   const toast = useToast()
@@ -145,8 +148,10 @@ export default function VisaoMensalPage() {
     detalhe.gastosForaCartao.length === 0 &&
     detalhe.recebimentos.length === 0
 
-  const mesesAdiante = diferencaEmMeses(mesAtualReferencia(), mes)
+  const mesAtual = mesAtualReferencia()
+  const mesesAdiante = diferencaEmMeses(mesAtual, mes)
   const ehProjecao = mesesAdiante > 0
+  const ehMesCorrente = mes === mesAtual
 
   // Exportar é ação rara e ocupava posição nobre na mesma barra do seletor de
   // mês. `visiveis={0}` empurra as duas para o menu ⋯.
@@ -221,6 +226,10 @@ export default function VisaoMensalPage() {
                 />
                 <AgendaPanel eventos={agenda} horizonte={rotuloHorizonte(mes, hoje)} />
               </div>
+
+              {resumoCaixa.ativo && (
+                <CaixaResumoCard resumo={resumoCaixa} ehMesCorrente={ehMesCorrente} />
+              )}
 
               <div className={styles.gradeCorpo}>
                 <div className={styles.colunaPrincipal}>

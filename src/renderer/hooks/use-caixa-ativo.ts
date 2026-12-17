@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import type { ResumoCaixa } from '@shared/ipc/caixa'
 import { formatarDataIso } from '../lib/formatar-data'
 
 export type CaixaAtivoInfo = {
@@ -6,42 +7,59 @@ export type CaixaAtivoInfo = {
   dataInicio: string | null
 }
 
-const INATIVO: CaixaAtivoInfo = { ativo: false, dataInicio: null }
+const RESUMO_INATIVO: ResumoCaixa = { ativo: false }
 const DATA_ISO_REGEX = /^\d{4}-\d{2}-\d{2}$/
 
 /**
- * Consulta se o Caixa está ativado e qual a sua `dataInicio` (YYYY-MM-DD).
+ * Carrega o resumo atual do Caixa (`window.api.caixa.obterResumo`).
  *
- * Tolera `window.api?.caixa?.obterResumo` ausente (testes unitários de telas
- * com dublê parcial de `window.api`) e qualquer falha silenciosa tratando
- * como inativo — o checkbox de movimentação é um controle adicional e nunca
- * pode derrubar os fluxos de Rendas, Faturas ou Saídas.
+ * Tolera `window.api?.caixa?.obterResumo` ausente (testes unitários com dublê
+ * parcial de `window.api`) e qualquer falha silenciosa tratando como inativo —
+ * indicadores e opções de Caixa em outras telas nunca podem derrubar os fluxos
+ * existentes de Visão mensal, Simulação, Rendas, Faturas ou Saídas.
  */
-export function useCaixaAtivo(): CaixaAtivoInfo {
-  const [estado, setEstado] = useState<CaixaAtivoInfo>(INATIVO)
+export function useResumoCaixa(): { resumo: ResumoCaixa; carregando: boolean } {
+  const temApi = typeof window !== 'undefined' && Boolean(window.api?.caixa?.obterResumo)
+  const [resumo, setResumo] = useState<ResumoCaixa>(RESUMO_INATIVO)
+  const [carregando, setCarregando] = useState<boolean>(temApi)
 
   useEffect(() => {
     const obterResumo = window.api?.caixa?.obterResumo
-    if (!obterResumo) return
+    if (!obterResumo) {
+      setResumo(RESUMO_INATIVO)
+      setCarregando(false)
+      return
+    }
     let montado = true
+    setCarregando(true)
     obterResumo()
-      .then((resumo) => {
+      .then((proximo) => {
         if (!montado) return
-        if (resumo.ativo) {
-          setEstado({ ativo: true, dataInicio: resumo.config.dataInicio })
-        } else {
-          setEstado(INATIVO)
-        }
+        setResumo(proximo)
       })
       .catch(() => {
-        if (montado) setEstado(INATIVO)
+        if (montado) setResumo(RESUMO_INATIVO)
+      })
+      .finally(() => {
+        if (montado) setCarregando(false)
       })
     return () => {
       montado = false
     }
   }, [])
 
-  return estado
+  return { resumo, carregando }
+}
+
+/**
+ * Consulta se o Caixa está ativado e qual a sua `dataInicio` (YYYY-MM-DD).
+ */
+export function useCaixaAtivo(): CaixaAtivoInfo {
+  const { resumo } = useResumoCaixa()
+  if (resumo.ativo) {
+    return { ativo: true, dataInicio: resumo.config.dataInicio }
+  }
+  return { ativo: false, dataInicio: null }
 }
 
 /**
