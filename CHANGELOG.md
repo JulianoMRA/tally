@@ -6,6 +6,18 @@ vista técnico.
 
 ---
 
+## v1.23.0 — Caixa: saldo real em conta (dez/2026)
+
+---
+
+**O que esta versão é.** Um livro-razão opcional para acompanhar o saldo real disponível na conta bancária, entregue em quatro PRs (#187, #188, #189 e #190) a partir do plano em `docs/design/PLANO-CAIXA.md`. Migration aditiva **`0016_caixa.sql`** (`caixa_config` e `movimentacao_caixa`), nenhuma dependência nova, novo contrato `window.api.caixa` e backup JSON retrocompatível (`formatVersion` segue 1). Cobre **RN-11**, **RF-CAI-01 a RF-CAI-05**, **RF-VIS-02**, **RF-SIM-01/03**, **RN-09** e as integrações em **RF-REN-03/04**, **RF-FAT-04/05/07** e **RF-DES-01/21**.
+
+**O que muda.** A Visão mensal (RN-08) continua medindo o resultado do mês por competência, sem alteração. O **Caixa** (RN-11) entra como grandeza complementar, ativado sob demanda em `/caixa` a partir do saldo real de hoje (aceita zero e negativo; eventos anteriores ficam intactos). Com ele ativo: recebimentos, pagamentos de fatura (totais e parciais) e gastos fora do cartão em Pix ou Débito marcados como pagos movimentam o saldo na mesma transação (com checkbox "Movimentar o caixa" nos modais, "Já pago" em compra única fora de cartão, `Dinheiro` fora do Caixa e importação CSV isolada). A tela de **Caixa** reúne o hero com **Saldo hoje**, faixa condicional de **Agendados** (`data > hoje`), projeção **Previsto ao fim do mês** (usando o restante da RN-10 para evitar dupla contagem), extrato mês a mês com **saldo corrido**, atalho "Ver origem" nas automáticas, exclusão apenas para manuais/ajustes, lançamento avulso neutro e **Conciliação de saldo**. Na **Visão mensal**, um indicador compacto mostra "Em caixa hoje", "Previsto no fim do mês" no mês corrente e "Ver extrato" — sem alterar `RN-08`, PDF nem CSV. Na **Simulação**, o ponto de partida ganha a terceira opção **"Saldo do caixa"** (com preservação do valor manual e fallback seguro se `simulacoes.json` pedir Caixa inativo).
+
+**Testes.** Unitários de 1978 para **2264**, em **199 arquivos** (cobertura global **79,92%** linhas / **90,38%** branches; `domain/services/caixa.ts`, `calcular-simulacao.ts`, `shared/ipc/caixa.ts`, `shared/ipc/simulacao.ts`, `CaixaResumoCard.tsx` e `use-caixa-ativo.ts` em 100%). Testes de propriedade (`fast-check`) e mutation testing com Stryker em `src/domain/services/caixa.ts`: **99,13%** (227 mortos / 2 sobreviventes de 229 mutantes). E2E de 182 para **200 casos**, em **44 arquivos** (`e2e/caixa.spec.ts` + varreduras de acessibilidade nos dois temas, alinhamento e anel de foco cobrindo `/caixa`, Visão mensal e Simulação com Caixa ativo), suíte inteira verde sem retentativas.
+
+---
+
 ## v1.22.0 — Paleta de cor da categoria (nov/2026)
 
 ---
