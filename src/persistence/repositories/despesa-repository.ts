@@ -222,7 +222,8 @@ export class DespesaRepository implements Repository {
       cartao,
       dataCompra: input.dataCompra,
       totalParcelas: input.totalParcelas,
-      valorTotalCentavos: input.valorTotalCentavos
+      valorTotalCentavos: input.valorTotalCentavos,
+      faturasExistentes: faturaRepo.list(cartao.id)
     })
 
     return this.db.transaction(() => {
@@ -279,7 +280,8 @@ export class DespesaRepository implements Repository {
       dataCompra: input.dataCompra,
       totalParcelas: input.totalParcelas,
       parcelaInicial: input.parcelaAtual,
-      valorTotalCentavos: input.valorRestanteCentavos
+      valorTotalCentavos: input.valorRestanteCentavos,
+      faturasExistentes: faturaRepo.list(cartao.id)
     })
 
     return this.db.transaction(() => {
@@ -335,7 +337,8 @@ export class DespesaRepository implements Repository {
       cartao,
       dataInicio: input.dataInicio,
       valorMensalCentavos: input.valorMensalCentavos,
-      quantidade: HORIZONTE_ASSINATURA_MESES
+      quantidade: HORIZONTE_ASSINATURA_MESES,
+      faturasExistentes: faturaRepo.list(cartao.id)
     })
 
     return this.db.transaction(() => {

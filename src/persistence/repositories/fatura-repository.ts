@@ -374,7 +374,11 @@ export class FaturaRepository implements Repository {
     cartao: Pick<Cartao, 'id' | 'diaFechamento' | 'diaVencimento'>,
     dataCompra: string
   ): Fatura {
-    const ref = calcularReferenciaFaturaDaCompra(dataCompra, cartao.diaFechamento)
+    const ref = calcularReferenciaFaturaDaCompra(
+      dataCompra,
+      cartao.diaFechamento,
+      this.list(cartao.id)
+    )
     const mesReferencia = formatarMesReferencia(ref)
     const { dataFechamento, dataVencimento } = calcularDatasDaFatura(
       ref,

@@ -159,7 +159,7 @@ prevista; entram no escopo quando forem priorizadas.
 
   > Consequência aceita: Saídas deixa de ser o registro histórico completo. Uma parcelada já quitada não aparece nos meses correntes, e uma assinatura cancelada some dos meses cujas faturas ainda estavam abertas (RF-DES-07 apaga essas ocorrências), podendo desaparecer da lista inteira.
 
-- **RF-DES-15** — **Prévia de destino no cadastro**: com cartão e data preenchidos, o formulário mostra em qual fatura o lançamento vai cair, aplicando RN-01 antes de salvar. Cobre compra única, primeira parcela e primeira mensalidade. Sem isso, lançamento em cartão ou mês errado só aparece depois de salvar e navegar até Faturas.
+- **RF-DES-15** — **Prévia de destino no cadastro**: com cartão e data preenchidos, o formulário mostra em qual fatura o lançamento vai cair, aplicando RN-01 antes de salvar (inclusive consultando as faturas já gravadas do cartão quando o dia de fechamento foi alterado após um ciclo encerrado). Cobre compra única, primeira parcela e primeira mensalidade. Sem isso, lançamento em cartão ou mês errado só aparece depois de salvar e navegar até Faturas.
 
 - **RF-DES-16** — **Despesa recorrente fora de cartão.** Despesa que se repete todo mês com forma de pagamento Pix, Débito ou Dinheiro — aluguel, mensalidade, faxina. É o mesmo `tipo` de domínio da assinatura (a diferença é só de onde sai a data da ocorrência), então reusa `tipo = 'Assinatura'` com `cartao_id NULL`; o `CHECK` da tabela `despesa` já aceita essa combinação desde a 0001. No formulário, a aba **Assinatura** ganha o seletor de forma de pagamento que a aba **Única** já tem: Crédito segue o fluxo de fatura, as demais formas caem no fluxo sem fatura.
 - **RF-DES-17** — **Primeira cobrança e dia.** O cadastro pede o **mês da primeira cobrança** e o **dia** (1 a 31), no lugar de uma data de compra — uma recorrente não tem data de compra, tem um dia em que acontece. Cada ocorrência cai nesse dia do seu mês; mês curto usa o último dia, pelo mesmo `clampDiaNoMes` que a RN-01 aplica às datas de fatura. O dia pedido é guardado em coluna própria (`dia_cobranca`) e **não** é derivado da data da primeira ocorrência: sem isso, "todo dia 31" começando em fevereiro viraria dia 28 para sempre, porque o clamp não tem volta.
@@ -551,6 +551,10 @@ Exemplo Nubank (F=15, V=22):
 
 - Compra 10/06 → fatura fecha 15/06, vence 22/06
 - Compra 20/06 → fatura fecha 15/07, vence 22/07
+
+#### Mudança do dia de fechamento após ciclo já encerrado
+
+Quando o usuário aumenta o `dia_fechamento` de um cartão depois de a fatura do mês corrente já ter fechado ou sido paga (por exemplo, fechava dia 15, a fatura `2026-12` fechou e foi paga em `15/12`, e o cartão passa a fechar dia 25), a fatura encerrada preserva o `data_fechamento` histórico (`2026-12-15`). Se a fatura candidata calculada pelo novo `F` já existir com status `Fechada` ou `Paga` e `data_compra >= fatura.data_fechamento`, a compra aconteceu a partir do fechamento real daquele ciclo e avança para o mês de referência seguinte (`2027-01`). Compras retroativas anteriores ao fechamento real (`data_compra < fatura.data_fechamento`) continuam apontando para aquela fatura (permitidas em `Fechada` e bloqueadas em `Paga`, conforme RN-06 e RF-FAT-04). Vale para compra única, parcelada, em andamento, assinatura, edição de data e prévia de destino (RF-DES-15).
 
 #### Data de vencimento do ciclo
 

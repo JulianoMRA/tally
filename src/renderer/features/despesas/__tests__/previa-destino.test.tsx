@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
-import { describe, it, expect, afterEach } from 'vitest'
-import { render, screen, cleanup } from '@testing-library/react'
+import { describe, it, expect, afterEach, vi } from 'vitest'
+import { render, screen, cleanup, waitFor } from '@testing-library/react'
 import type { Cartao } from '@domain/entities/cartao'
+import type { Fatura } from '@domain/entities/fatura'
 import { PreviaDestino } from '../PreviaDestino'
 
 const INTER: Cartao = {
@@ -64,6 +65,44 @@ describe('PreviaDestino — RN-01 aplicado na digitação', () => {
     )
 
     expect(screen.getByText(/A 1ª parcela entra na fatura/)).toBeTruthy()
+  })
+
+  it('avança a prévia para a próxima fatura quando a fatura do mês já fechou antes do novo dia de fechamento', async () => {
+    const nubank: Cartao = {
+      ...INTER,
+      id: 2,
+      nome: 'Nubank Platinum',
+      diaFechamento: 25,
+      diaVencimento: 1
+    }
+    const faturasExistentes: Fatura[] = [
+      {
+        id: 1,
+        cartaoId: 2,
+        mesReferencia: '2026-12',
+        dataFechamento: '2026-12-15',
+        dataVencimento: '2026-12-22',
+        status: { kind: 'Paga', pagaEm: '2026-12-15' },
+        createdAt: '2026-12-01T00:00:00.000Z',
+        updatedAt: '2026-12-15T00:00:00.000Z'
+      }
+    ]
+    const apiOriginal = (window as unknown as { api?: unknown }).api
+    ;(window as unknown as { api: unknown }).api = {
+      fatura: {
+        listarPorCartao: vi.fn().mockResolvedValue(faturasExistentes)
+      }
+    }
+
+    try {
+      render(<PreviaDestino cartoes={[nubank]} cartaoId={2} dataCompra="2026-12-18" />)
+
+      await waitFor(() => {
+        expect(screen.getByText(/janeiro de 2027/)).toBeTruthy()
+      })
+    } finally {
+      ;(window as unknown as { api?: unknown }).api = apiOriginal
+    }
   })
 })
 

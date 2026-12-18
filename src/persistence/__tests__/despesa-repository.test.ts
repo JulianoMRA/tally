@@ -1890,6 +1890,84 @@ describe('DespesaRepository — bloqueio de fatura Paga (RF-FAT-04)', () => {
     const parcelasNaFatura = parcelaRepo.listarPorFatura(faturaFutura.id)
     expect(parcelasNaFatura.some((p) => p.despesaId === assinatura.despesa.id)).toBe(true)
   })
+
+  describe('mudança do dia de fechamento após fatura do mês já encerrada (RN-01 + RN-06)', () => {
+    it('encaminha compra única, parcelada, assinatura e edição de data para o próximo ciclo quando dataCompra >= fechamento real da fatura Paga', () => {
+      // Cartão nasce fechando dia 15, fatura 2026-12 fecha em 15/12 e é paga.
+      const nubankId = inserirCartao(db, 'Nubank', 15, 22)
+      const seed = repo.criarUnicaCredito({
+        descricao: 'Compra antes de 15/12',
+        categoriaId,
+        cartaoId: nubankId,
+        valorCentavos: 10000,
+        dataCompra: '2026-12-10'
+      })
+      faturaRepo.fechar(seed.fatura.id)
+      faturaRepo.pagar(seed.fatura.id, '2026-12-15')
+
+      // Usuário muda o fechamento para dia 25 e vencimento para dia 01.
+      db.prepare('UPDATE cartao SET dia_fechamento = 25, dia_vencimento = 1 WHERE id = ?').run(
+        nubankId
+      )
+      faturaRepo.realinharDatasDoCartao({ id: nubankId, diaFechamento: 25, diaVencimento: 1 })
+
+      // 1) Compra única entre 15/12 e 24/12 vai para 2027-01 (não trava na Paga de 2026-12)
+      const unica = repo.criarUnicaCredito({
+        descricao: 'Uber 16/12',
+        categoriaId,
+        cartaoId: nubankId,
+        valorCentavos: 1194,
+        dataCompra: '2026-12-16'
+      })
+      expect(unica.fatura.mesReferencia).toBe('2027-01')
+      expect(unica.parcela.dataReferencia).toBe('2027-01-01')
+
+      // 2) Editar data da compra única para outro dia >= 15/12 mantém em 2027-01
+      repo.atualizar(unica.despesa.id, {
+        descricao: 'Uber 18/12',
+        categoriaId,
+        valorCentavos: 1194,
+        dataCompra: '2026-12-18'
+      })
+      expect(parcelaRepo.listarPorDespesa(unica.despesa.id)[0].faturaId).toBe(unica.fatura.id)
+
+      // 3) Compra parcelada em 17/12 começa em 2027-01
+      const parcelada = repo.criarParceladaCredito({
+        descricao: 'Celular 17/12',
+        categoriaId,
+        cartaoId: nubankId,
+        totalParcelas: 3,
+        valorTotalCentavos: 9000,
+        dataCompra: '2026-12-17'
+      })
+      expect(parcelada.parcelas.map((p) => p.dataReferencia)).toEqual([
+        '2027-01-01',
+        '2027-02-01',
+        '2027-03-01'
+      ])
+
+      // 4) Assinatura iniciada em 18/12 começa em 2027-01
+      const assinatura = repo.criarAssinaturaCredito({
+        descricao: 'App 18/12',
+        categoriaId,
+        cartaoId: nubankId,
+        valorMensalCentavos: 2990,
+        dataInicio: '2026-12-18'
+      })
+      expect(assinatura.parcelas[0].dataReferencia).toBe('2027-01-01')
+
+      // 5) Compra retroativa ANTES do fechamento real (14/12 < 15/12) continua bloqueada na fatura Paga
+      expect(() =>
+        repo.criarUnicaCredito({
+          descricao: 'Retroativa antes de 15/12',
+          categoriaId,
+          cartaoId: nubankId,
+          valorCentavos: 5000,
+          dataCompra: '2026-12-14'
+        })
+      ).toThrow(/paga/i)
+    })
+  })
 })
 
 describe('DespesaRepository.definirNotaETags (RF-DES-13)', () => {
