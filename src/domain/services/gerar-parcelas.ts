@@ -1,7 +1,8 @@
 import type { Cartao } from '../entities/cartao'
 import {
   calcularReferenciaFaturaDaCompra,
-  formatarMesReferencia
+  formatarMesReferencia,
+  type FaturaExistenteParaCalculo
 } from './calcular-fatura-da-compra'
 import { mesReferenciaParaData, proxMesReferencia } from './mes-referencia'
 
@@ -18,6 +19,7 @@ export type GerarParcelasInput = {
   totalParcelas: number
   parcelaInicial?: number
   valorTotalCentavos: number
+  faturasExistentes?: readonly FaturaExistenteParaCalculo[]
 }
 
 function distribuirCentavos(total: number, n: number): number[] {
@@ -27,7 +29,14 @@ function distribuirCentavos(total: number, n: number): number[] {
 }
 
 export function gerarParcelas(input: GerarParcelasInput): ParcelaPlanejada[] {
-  const { cartao, dataCompra, totalParcelas, parcelaInicial = 1, valorTotalCentavos } = input
+  const {
+    cartao,
+    dataCompra,
+    totalParcelas,
+    parcelaInicial = 1,
+    valorTotalCentavos,
+    faturasExistentes
+  } = input
 
   if (!Number.isInteger(totalParcelas) || totalParcelas < 1) {
     throw new Error(`totalParcelas deve ser >= 1, recebido: ${totalParcelas}`)
@@ -48,7 +57,7 @@ export function gerarParcelas(input: GerarParcelasInput): ParcelaPlanejada[] {
   const valores = distribuirCentavos(valorTotalCentavos, quantidade)
 
   const primeiraRef = formatarMesReferencia(
-    calcularReferenciaFaturaDaCompra(dataCompra, cartao.diaFechamento)
+    calcularReferenciaFaturaDaCompra(dataCompra, cartao.diaFechamento, faturasExistentes)
   )
 
   const parcelas: ParcelaPlanejada[] = []

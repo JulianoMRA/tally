@@ -77,6 +77,80 @@ describe('calcularReferenciaFaturaDaCompra (RN-01)', () => {
       expect(() => calcularReferenciaFaturaDaCompra('2026-06-03', dia)).toThrow()
     })
   })
+
+  describe('fatura do mês já encerrada antes do novo dia de fechamento (mudança de F no cartão)', () => {
+    it('avança para o mês seguinte quando a fatura candidata está Paga e fechou antes da dataCompra', () => {
+      // Caso real: Nubank fechava dia 15 (fatura 2026-12 fechou em 15/12 e foi paga),
+      // depois o cartão foi alterado para fechar dia 25. Compra em 18/12 (< 25, mas >= 15/12)
+      // pertence ao ciclo seguinte (2027-01), não à fatura já encerrada de 2026-12.
+      const ref = calcularReferenciaFaturaDaCompra('2026-12-18', 25, [
+        {
+          mesReferencia: '2026-12',
+          dataFechamento: '2026-12-15',
+          status: { kind: 'Paga', pagaEm: '2026-12-15' }
+        }
+      ])
+
+      expect(ref).toEqual({ ano: 2027, mes: 1 })
+    })
+
+    it('avança quando a compra ocorre exatamente no dia em que a fatura Fechada encerrou', () => {
+      const ref = calcularReferenciaFaturaDaCompra('2026-06-15', 25, [
+        {
+          mesReferencia: '2026-06',
+          dataFechamento: '2026-06-15',
+          status: { kind: 'Fechada' }
+        }
+      ])
+
+      expect(ref).toEqual({ ano: 2026, mes: 7 })
+    })
+
+    it('mantém na fatura do mês quando a compra é retroativa e anterior ao fechamento real (RF-FAT-04 / RN-06)', () => {
+      // Compra em 14/12 (< 15/12): aconteceu ANTES do fechamento real da fatura de dezembro,
+      // então continua mapeada para 2026-12 (para entrar em Fechada ou ser barrada em Paga).
+      const ref = calcularReferenciaFaturaDaCompra('2026-12-14', 25, [
+        {
+          mesReferencia: '2026-12',
+          dataFechamento: '2026-12-15',
+          status: { kind: 'Paga', pagaEm: '2026-12-15' }
+        }
+      ])
+
+      expect(ref).toEqual({ ano: 2026, mes: 12 })
+    })
+
+    it('não avança quando a fatura existente ainda está Aberta (preserva idempotência no clamp de F=31 em fev)', () => {
+      // F=31 em fev/2027 cria fatura Aberta com dataFechamento clampada em 2027-02-28.
+      // Enquanto estiver Aberta, compra em 28/02 continua em 2027-02.
+      const ref = calcularReferenciaFaturaDaCompra('2027-02-28', 31, [
+        {
+          mesReferencia: '2027-02',
+          dataFechamento: '2027-02-28',
+          status: { kind: 'Aberta' }
+        }
+      ])
+
+      expect(ref).toEqual({ ano: 2027, mes: 2 })
+    })
+
+    it('avança múltiplos ciclos caso mais de uma fatura consecutiva já tenha encerrado até a dataCompra', () => {
+      const ref = calcularReferenciaFaturaDaCompra('2026-07-20', 25, [
+        {
+          mesReferencia: '2026-07',
+          dataFechamento: '2026-07-10',
+          status: { kind: 'Paga', pagaEm: '2026-07-12' }
+        },
+        {
+          mesReferencia: '2026-08',
+          dataFechamento: '2026-07-18',
+          status: { kind: 'Fechada' }
+        }
+      ])
+
+      expect(ref).toEqual({ ano: 2026, mes: 9 })
+    })
+  })
 })
 
 describe('formatarMesReferencia', () => {

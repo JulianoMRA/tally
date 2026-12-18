@@ -1,7 +1,8 @@
 import type { Cartao } from '../entities/cartao'
 import {
   calcularReferenciaFaturaDaCompra,
-  formatarMesReferencia
+  formatarMesReferencia,
+  type FaturaExistenteParaCalculo
 } from './calcular-fatura-da-compra'
 import { clampDiaNoMes, mesReferenciaParaData, proxMesReferencia } from './mes-referencia'
 
@@ -18,6 +19,7 @@ export type GerarOcorrenciasAssinaturaInput = {
   valorMensalCentavos: number
   ocorrenciaInicial?: number
   quantidade: number
+  faturasExistentes?: readonly FaturaExistenteParaCalculo[]
 }
 
 /**
@@ -32,10 +34,17 @@ export type GerarOcorrenciasAssinaturaInput = {
 export function gerarOcorrenciasAssinatura(
   input: GerarOcorrenciasAssinaturaInput
 ): OcorrenciaPlanejada[] {
-  const { cartao, dataInicio, valorMensalCentavos, ocorrenciaInicial, quantidade } = input
+  const {
+    cartao,
+    dataInicio,
+    valorMensalCentavos,
+    ocorrenciaInicial,
+    quantidade,
+    faturasExistentes
+  } = input
 
   const primeiraRef = formatarMesReferencia(
-    calcularReferenciaFaturaDaCompra(dataInicio, cartao.diaFechamento)
+    calcularReferenciaFaturaDaCompra(dataInicio, cartao.diaFechamento, faturasExistentes)
   )
 
   return gerarOcorrenciasAPartirDoMes({

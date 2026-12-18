@@ -1,8 +1,19 @@
+import type { StatusFatura } from '../entities/fatura'
 import { clampDiaNoMes, diasNoMes } from './mes-referencia'
 
 export type ReferenciaFatura = {
   ano: number
   mes: number
+}
+
+/**
+ * Recorte mínimo de uma fatura já gravada do cartão para resolver a RN-01
+ * quando o dia de fechamento do cartão foi alterado após um ciclo encerrado.
+ */
+export type FaturaExistenteParaCalculo = {
+  mesReferencia: string
+  dataFechamento: string
+  status: StatusFatura
 }
 
 const DATA_REGEX = /^(\d{4})-(\d{2})-(\d{2})$/
@@ -43,21 +54,46 @@ function validarDiaDoMes(dia: number, campo: string): void {
  * A fatura fecha no início do dia F (RN-06 marca Fechada quando
  * data_fechamento <= hoje), então a compra feita no próprio dia F
  * já pertence ao ciclo seguinte.
+ *
+ * Quando o cartão teve seu `diaFechamento` aumentado depois de a fatura do mês
+ * já ter fechado ou sido paga (ex.: fechava dia 15, fechou/pagou 15/12, e o
+ * cartão passou a fechar dia 25), a fatura gravada preserva o fechamento real
+ * (`2026-12-15`). Qualquer compra feita a partir desse fechamento real
+ * (`dataCompra >= fatura.dataFechamento` em fatura `Fechada` ou `Paga`) já
+ * pertence ao ciclo seguinte — enquanto compras retroativas anteriores ao
+ * fechamento real (`dataCompra < fatura.dataFechamento`) continuam apontando
+ * para aquela fatura (entrando em `Fechada` ou sendo barradas em `Paga`).
  */
 export function calcularReferenciaFaturaDaCompra(
   dataCompra: string,
-  diaFechamento: number
+  diaFechamento: number,
+  faturasExistentes?: readonly FaturaExistenteParaCalculo[]
 ): ReferenciaFatura {
   validarDiaFechamento(diaFechamento)
   const { ano, mes, dia } = parseDataIso(dataCompra)
 
-  if (dia < diaFechamento) {
-    return { ano, mes }
+  let ref: ReferenciaFatura = dia < diaFechamento ? { ano, mes } : proximaReferencia({ ano, mes })
+
+  if (faturasExistentes && faturasExistentes.length > 0) {
+    const porMes = new Map<string, FaturaExistenteParaCalculo>()
+    for (const f of faturasExistentes) {
+      porMes.set(f.mesReferencia, f)
+    }
+
+    while (true) {
+      const existente = porMes.get(formatarMesReferencia(ref))
+      if (
+        !existente ||
+        existente.status.kind === 'Aberta' ||
+        dataCompra < existente.dataFechamento
+      ) {
+        break
+      }
+      ref = proximaReferencia(ref)
+    }
   }
-  if (mes === 12) {
-    return { ano: ano + 1, mes: 1 }
-  }
-  return { ano, mes: mes + 1 }
+
+  return ref
 }
 
 export type DatasDaFatura = {

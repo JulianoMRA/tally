@@ -101,6 +101,24 @@ describe('gerarOcorrenciasAssinatura (RN-04)', () => {
       expect(ocorrencias[0].dataReferencia).toBe('2026-06-01')
       expect(ocorrencias[1].dataReferencia).toBe('2026-07-01')
     })
+
+    it('pula fatura já encerrada quando o cartão aumentou o dia de fechamento', () => {
+      const ocorrencias = gerarOcorrenciasAssinatura({
+        cartao: cartao(25),
+        dataInicio: '2026-12-18',
+        valorMensalCentavos: 3599,
+        quantidade: 2,
+        faturasExistentes: [
+          {
+            mesReferencia: '2026-12',
+            dataFechamento: '2026-12-15',
+            status: { kind: 'Paga', pagaEm: '2026-12-15' }
+          }
+        ]
+      })
+
+      expect(ocorrencias.map((o) => o.dataReferencia)).toEqual(['2027-01-01', '2027-02-01'])
+    })
   })
 
   describe('virada de mês e de ano', () => {

@@ -184,6 +184,28 @@ describe('gerarParcelas (RN-02)', () => {
         '2027-02-01'
       ])
     })
+
+    it('pula fatura já encerrada antes do novo dia de fechamento e desloca toda a série', () => {
+      const parcelas = gerarParcelas({
+        cartao: cartao(25),
+        dataCompra: '2026-12-17',
+        totalParcelas: 3,
+        valorTotalCentavos: 68810,
+        faturasExistentes: [
+          {
+            mesReferencia: '2026-12',
+            dataFechamento: '2026-12-15',
+            status: { kind: 'Paga', pagaEm: '2026-12-15' }
+          }
+        ]
+      })
+
+      expect(parcelas.map((p) => p.dataReferencia)).toEqual([
+        '2027-01-01',
+        '2027-02-01',
+        '2027-03-01'
+      ])
+    })
   })
 
   describe('parcelaInicial > 1 — despesa em andamento (RF-DES-03)', () => {
