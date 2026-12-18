@@ -6,6 +6,18 @@ vista técnico.
 
 ---
 
+## v1.23.1 — Mudança de dia de fechamento após ciclo encerrado (dez/2026)
+
+---
+
+**O que esta versão é.** Uma correção de regra de negócio encontrada no uso diário, numa PR (#192). Nenhuma migration, nenhuma dependência nova, nenhuma mudança de contrato IPC. Cobre **RN-01**, **RN-02**, **RN-04**, **RN-06**, **RF-FAT-04** e **RF-DES-15**.
+
+**O que muda.** Quando o dia de fechamento de um cartão era aumentado depois de a fatura do mês corrente já ter fechado ou sido paga (por exemplo, fechava dia 15, a fatura de dezembro fechou e foi paga em 15/12, e o cartão passou a fechar dia 25), `calcularReferenciaFaturaDaCompra` olhava apenas o novo dia configurado e continuava direcionando compras de 16/12 a 24/12 para a fatura `2026-12`, já `Paga` — travando qualquer lançamento até o dia 25. Agora a função recebe opcionalmente as faturas já gravadas do cartão: se a fatura candidata está `Fechada` ou `Paga` e `dataCompra >= fatura.dataFechamento`, a compra aconteceu a partir do fechamento real daquele ciclo e avança para o mês de referência seguinte. Compras retroativas anteriores ao fechamento real (`dataCompra < fatura.dataFechamento`) continuam apontando para aquela fatura (permitidas em `Fechada` e bloqueadas em `Paga`), e faturas `Aberta` não avançam (preservando idempotência inclusive no clamp de `F=31` em fevereiro). Vale para compra única, parcelada, em andamento, assinatura, edição de data e para a prévia _"Vai cair em…"_ do formulário (`PreviaDestino`).
+
+**Testes.** Unitários de 2264 para **2273**, em **199 arquivos** (9 novos casos em `calcular-fatura-da-compra`, `gerar-parcelas`, `gerar-ocorrencias-assinatura`, `despesa-repository` e `previa-destino`, vistos falhar antes em TDD; `calcular-fatura-da-compra.ts` e `gerar-parcelas.ts` em 100%). E2E segue em **200 casos**, em **44 arquivos**, suíte inteira verde sem retentativas.
+
+---
+
 ## v1.23.0 — Caixa: saldo real em conta (dez/2026)
 
 ---
